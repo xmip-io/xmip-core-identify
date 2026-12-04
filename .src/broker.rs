@@ -15,9 +15,10 @@
 //! without it.
 
 use context::property::{BROKER, BROKER_SENDERS, BROKER_VERIFIED};
-use xcore::{Mechanism, mechanism};
+use xcore::Mechanism;
 
 use crate::evidence::BROKER_CONNECTION;
+use crate::mechanism;
 use crate::{IdentifyError, Presented, StreamArrival, TransportIdentifier};
 
 /// The `broker` identifier.

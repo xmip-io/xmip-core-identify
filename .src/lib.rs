@@ -65,6 +65,7 @@ mod content;
 pub mod evidence;
 pub mod jwt;
 pub mod kerberos;
+pub mod mechanism;
 pub mod principal;
 pub mod saml;
 
@@ -120,7 +121,7 @@ impl<'a> StreamArrival<'a> {
     }
 
     /// Where it came from. The identity of a drop folder is its path, so this
-    /// is a claim on its own for [`xcore::mechanism::circumstance`].
+    /// is a claim on its own for the `circumstance` mechanism.
     #[must_use]
     pub const fn source_uri(&self) -> &str {
         self.source_uri
@@ -394,7 +395,10 @@ mod tests {
         ExecutionProfile, MessageDurability, MessagePriority, MessageSection, MessageTreatment,
     };
     use stream::Stream;
-    use xcore::{MessageId, SectionId, StreamId, mechanism};
+    use xcore::mechanism::stand_in;
+    use xcore::{MessageId, SectionId, StreamId};
+
+    use crate::mechanism;
 
     /// Reads one named transport property and calls it the claim.
     struct FromProperty {
@@ -422,7 +426,7 @@ mod tests {
 
     impl MessageIdentifier for FromEnvelope {
         fn mechanism(&self) -> Mechanism {
-            mechanism::edi_x12_interchange()
+            stand_in::edi_x12_interchange()
         }
 
         fn identify(&self, message: &Message) -> Result<Option<Presented>, IdentifyError> {
@@ -433,7 +437,7 @@ mod tests {
 
             Ok(text
                 .strip_prefix("ISA*")
-                .map(|value| Presented::detected(mechanism::edi_x12_interchange(), value)))
+                .map(|value| Presented::detected(stand_in::edi_x12_interchange(), value)))
         }
     }
 
@@ -492,7 +496,7 @@ mod tests {
 
     #[test]
     fn a_claim_kept_past_the_gate_keeps_its_provenance_and_drops_its_proof() {
-        let presented = Presented::passed(xcore::mechanism::username(), "c1")
+        let presented = Presented::passed(mechanism::username(), "c1")
             .with_evidence("source", "http.header.authorization")
             .with_proof("basic.credential", "secret");
         let kept = presented.without_proof();
@@ -614,7 +618,7 @@ mod tests {
     fn a_claim_proves_nothing_by_existing() {
         // The type carries no verdict. Whether the claim holds is the second
         // gate's answer, and nothing here can express it.
-        let claim = Presented::detected(mechanism::edi_x12_interchange(), "PARTYX")
+        let claim = Presented::detected(stand_in::edi_x12_interchange(), "PARTYX")
             .with_evidence("source", "file:///in/party-x");
 
         assert!(!claim.mechanism.authenticates());

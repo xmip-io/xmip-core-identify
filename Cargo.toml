@@ -29,4 +29,8 @@ jose = { workspace = true }
 # Network primitives, whose failures this crate's error takes with `From`.
 net = { workspace = true }
 
+[dev-dependencies]
+# The mechanisms a test stands in with, which no module declares.
+xcore = { workspace = true, features = ["test-support"] }
+
 [lints]
