@@ -121,20 +121,30 @@ impl Ticket {
     ///
     /// Where the token is not DER, names a mechanism that is neither SPNEGO
     /// nor Kerberos, carries a Kerberos message that is not an AP-REQ, or an
-    /// AP-REQ whose ticket cannot be read.
+    /// AP-REQ whose ticket cannot be read; or wraps one mechanism token in
+    /// another past the depth Xmip reads (`codec::depth`).
     pub fn from_negotiate(token: &[u8]) -> Result<Option<Self>, IdentifyError> {
+        Self::negotiated(token, 0)
+    }
+
+    /// [`Ticket::from_negotiate`] of a token `depth` mechanism tokens down.
+    /// SPNEGO wraps Kerberos once; a token nesting one in the next, as an
+    /// unauthenticated `Authorization` header may, is refused past the
+    /// estate's depth rather than read until the stack ends.
+    fn negotiated(token: &[u8], depth: usize) -> Result<Option<Self>, IdentifyError> {
+        codec::depth::within(depth, "a Negotiate token")?;
         if token.starts_with(ntlm::SIGNATURE) {
             return Ok(None);
         }
 
         let (outer, _) = Element::read(token)?;
         match outer.tag {
-            tag if tag == application(0) => Self::from_gss(outer),
+            tag if tag == application(0) => Self::from_gss(outer, depth),
             tag if tag == application(AP_REQ) => Self::parse(token).map(Some),
             // A NegTokenResp: the later legs of a SPNEGO exchange.
             tag if tag == context(1, true) => {
                 let response = Element::expect(outer.content, SEQUENCE, "a NegTokenResp")?;
-                Self::from_mechanism_token(response.field(2)?)
+                Self::from_mechanism_token(response.field(2)?, depth)
             }
             tag => Err(IdentifyError::new(format!(
                 "the Negotiate token starts with tag {tag:#04x}, which is neither GSS-API, \
@@ -143,8 +153,9 @@ impl Ticket {
         }
     }
 
-    /// RFC 2743 section 3.1: an OID, then whatever the mechanism defines.
-    fn from_gss(outer: Element<'_>) -> Result<Option<Self>, IdentifyError> {
+    /// RFC 2743 section 3.1: an OID, then whatever the mechanism defines,
+    /// `depth` mechanism tokens down.
+    fn from_gss(outer: Element<'_>, depth: usize) -> Result<Option<Self>, IdentifyError> {
         let (mechanism, inner) = Element::read(outer.content)?;
         if mechanism.tag != OBJECT_IDENTIFIER {
             return Err(IdentifyError::new(
@@ -155,7 +166,7 @@ impl Ticket {
         if mechanism.content == SPNEGO {
             let init = Element::expect(inner, context(0, true), "a NegTokenInit")?;
             let init = Element::expect(init.content, SEQUENCE, "a NegTokenInit")?;
-            Self::from_mechanism_token(init.field(2)?)
+            Self::from_mechanism_token(init.field(2)?, depth)
         } else if mechanism.content == KERBEROS || mechanism.content == KERBEROS_LEGACY {
             match inner.split_at_checked(2) {
                 Some((id, message)) if id == TOKEN_AP_REQ => Self::parse(message).map(Some),
@@ -170,12 +181,16 @@ impl Ticket {
         }
     }
 
-    /// A SPNEGO `mechToken` or `responseToken`: an OCTET STRING holding the
-    /// chosen mechanism's own token.
-    fn from_mechanism_token(token: Option<Element<'_>>) -> Result<Option<Self>, IdentifyError> {
+    /// A SPNEGO `mechToken` or `responseToken` `depth` mechanism tokens
+    /// down: an OCTET STRING holding the chosen mechanism's own token, read
+    /// a level deeper.
+    fn from_mechanism_token(
+        token: Option<Element<'_>>,
+        depth: usize,
+    ) -> Result<Option<Self>, IdentifyError> {
         match token {
             None => Ok(None),
-            Some(token) if token.tag == OCTET_STRING => Self::from_negotiate(token.content),
+            Some(token) if token.tag == OCTET_STRING => Self::negotiated(token.content, depth + 1),
             Some(_) => Err(IdentifyError::new(
                 "the SPNEGO mechanism token is not an OCTET STRING",
             )),
@@ -301,101 +316,7 @@ pub fn written(components: &[String], realm: &str) -> String {
     format!("{}@{realm}", components.join("/"))
 }
 
-/// The bytes a KDC and a client make, for the tests of whoever reads them:
-/// public because both gates' tests need the same token and a fixture
-/// copied twice drifts. They build bytes and verify nothing.
-pub mod fixture {
-    use asn1::{GENERAL_STRING, INTEGER, OBJECT_IDENTIFIER, OCTET_STRING, SEQUENCE};
-    use asn1::{application, context, tlv};
-
-    use super::{AP_REQ, KERBEROS, SPNEGO, TICKET, TOKEN_AP_REQ};
-
-    /// `[number]` around `inner`.
-    #[must_use]
-    pub fn field(number: u8, inner: &[u8]) -> Vec<u8> {
-        tlv(context(number, true), inner)
-    }
-
-    /// A `PrincipalName` of these components.
-    #[must_use]
-    pub fn principal_name(components: &[&str]) -> Vec<u8> {
-        let strings: Vec<u8> = components
-            .iter()
-            .flat_map(|component| tlv(GENERAL_STRING, component.as_bytes()))
-            .collect();
-        let mut fields = field(0, &tlv(INTEGER, &[1]));
-        fields.extend(field(1, &tlv(SEQUENCE, &strings)));
-        tlv(SEQUENCE, &fields)
-    }
-
-    /// A bare AP-REQ whose ticket is for `service` in `realm`, sealed as
-    /// `aes256-cts-hmac-sha1-96` at key version 3 into `cipher`, with an
-    /// empty authenticator.
-    #[must_use]
-    pub fn ap_req(service: &[&str], realm: &str, cipher: &[u8]) -> Vec<u8> {
-        ap_req_with(service, realm, cipher, &[])
-    }
-
-    /// The same, the authenticator sealed as `aes256-cts-hmac-sha1-96` into
-    /// `authenticator`.
-    #[must_use]
-    pub fn ap_req_with(
-        service: &[&str],
-        realm: &str,
-        cipher: &[u8],
-        authenticator: &[u8],
-    ) -> Vec<u8> {
-        let sealed = |kvno: Option<u8>, cipher: &[u8]| {
-            let mut sealed = field(0, &tlv(INTEGER, &[18]));
-            if let Some(kvno) = kvno {
-                sealed.extend(field(1, &tlv(INTEGER, &[kvno])));
-            }
-            sealed.extend(field(2, &tlv(OCTET_STRING, cipher)));
-            tlv(SEQUENCE, &sealed)
-        };
-        let mut ticket = field(0, &tlv(INTEGER, &[5]));
-        ticket.extend(field(1, &tlv(GENERAL_STRING, realm.as_bytes())));
-        ticket.extend(field(2, &principal_name(service)));
-        ticket.extend(field(3, &sealed(Some(3), cipher)));
-        let ticket = tlv(application(TICKET), &tlv(SEQUENCE, &ticket));
-        let mut request = field(0, &tlv(INTEGER, &[5]));
-        request.extend(field(1, &tlv(INTEGER, &[AP_REQ])));
-        request.extend(field(2, &tlv(0x03, &[0, 0, 0, 0, 0])));
-        request.extend(field(3, &ticket));
-        request.extend(field(4, &sealed(None, authenticator)));
-        tlv(application(AP_REQ), &tlv(SEQUENCE, &request))
-    }
-
-    /// RFC 2743 framing around a mechanism's token.
-    #[must_use]
-    pub fn gss(mechanism: &[u8], inner: &[u8]) -> Vec<u8> {
-        tlv(
-            application(0),
-            &[tlv(OBJECT_IDENTIFIER, mechanism), inner.to_vec()].concat(),
-        )
-    }
-
-    /// An AP-REQ as Kerberos's own GSS-API token.
-    #[must_use]
-    pub fn kerberos(ap_req: &[u8]) -> Vec<u8> {
-        gss(KERBEROS, &[TOKEN_AP_REQ.as_slice(), ap_req].concat())
-    }
-
-    /// What a browser sends: SPNEGO offering Kerberos, `mechanism_token`
-    /// inside.
-    #[must_use]
-    pub fn spnego(mechanism_token: &[u8]) -> Vec<u8> {
-        let init = tlv(
-            SEQUENCE,
-            &[
-                field(0, &tlv(SEQUENCE, &tlv(OBJECT_IDENTIFIER, KERBEROS))),
-                field(2, &tlv(OCTET_STRING, mechanism_token)),
-            ]
-            .concat(),
-        );
-        gss(SPNEGO, &tlv(context(0, true), &init))
-    }
-}
+pub mod fixture;
 
 #[cfg(test)]
 mod tests {
@@ -484,6 +405,37 @@ mod tests {
         let mut truncated = kerberos(&request());
         truncated.truncate(40);
         assert!(Ticket::from_negotiate(&truncated).is_err());
+    }
+
+    /// `token` inside `levels` NegTokenResps, each the next's
+    /// `responseToken`.
+    fn responses(levels: usize, token: &[u8]) -> Vec<u8> {
+        (0..levels).fold(token.to_vec(), |inner, _| {
+            let response = field(2, &tlv(OCTET_STRING, &inner));
+            tlv(context(1, true), &tlv(SEQUENCE, &response))
+        })
+    }
+
+    #[test]
+    fn mechanism_tokens_nested_past_the_estates_depth_are_refused_in_words() {
+        let deepest = codec::depth::MAX_DEPTH;
+        let expected = Ticket::parse(&request()).expect("an AP-REQ");
+        assert_eq!(
+            Ticket::from_negotiate(&responses(deepest, &request())).expect("read"),
+            Some(expected),
+            "as deep as Xmip reads"
+        );
+
+        // An unauthenticated header nesting one token in the next: it was
+        // read a level a token until the node's stack ran out.
+        for levels in [deepest + 1, 2_000] {
+            let refused =
+                Ticket::from_negotiate(&responses(levels, &request())).expect_err("too deep");
+            assert_eq!(
+                refused.message,
+                "a Negotiate token nests past the 64 levels Xmip reads"
+            );
+        }
     }
 
     #[test]
