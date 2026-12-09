@@ -190,7 +190,11 @@ impl Ticket {
     ) -> Result<Option<Self>, IdentifyError> {
         match token {
             None => Ok(None),
-            Some(token) if token.tag == OCTET_STRING => Self::negotiated(token.content, depth + 1),
+            // `negotiated` refuses past 64 levels, so the count never nears
+            // usize::MAX; saturating says so without a wrap to reason about.
+            Some(token) if token.tag == OCTET_STRING => {
+                Self::negotiated(token.content, depth.saturating_add(1))
+            }
             Some(_) => Err(IdentifyError::new(
                 "the SPNEGO mechanism token is not an OCTET STRING",
             )),
@@ -293,7 +297,7 @@ pub fn time(element: &Element<'_>) -> Option<i64> {
     if element.tag != GENERALIZED_TIME || text.len() != 15 || !text.ends_with('Z') {
         return None;
     }
-    if !text.as_bytes()[..14].iter().all(u8::is_ascii_digit) {
+    if !text.as_bytes().get(..14)?.iter().all(u8::is_ascii_digit) {
         return None;
     }
     let number = |from: usize, to: usize| text.get(from..to)?.parse::<u32>().ok();
@@ -445,7 +449,10 @@ mod tests {
 
         // An unauthenticated header nesting one token in the next: it was
         // read a level a token until the node's stack ran out.
-        for levels in [deepest + 1, 2_000] {
+        let past = deepest
+            .checked_add(1)
+            .expect("one level past the deepest should be a count");
+        for levels in [past, 2_000] {
             let refused = Ticket::from_negotiate(&responses(levels, &request()))
                 .expect_err("a token nested too deep should be refused");
             assert_eq!(

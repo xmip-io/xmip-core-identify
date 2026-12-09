@@ -38,8 +38,7 @@ pub fn decode(text: &str) -> Result<Vec<u8>, IdentifyError> {
     } else {
         Cow::Borrowed(text)
     };
-    codec::base64::decode(&compact)
-        .map_err(|_| IdentifyError::new("the SAML message is not base64"))
+    crate::decode_proof(&compact, "SAML message")
 }
 
 /// Whether an attribute of this `Name` carries a user principal name: the

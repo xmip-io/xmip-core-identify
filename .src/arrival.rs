@@ -1,5 +1,6 @@
 //! A Stream arriving, as the transport gates see it: before a Message exists.
 
+use crate::Names;
 use std::fmt;
 use xcore::Arriving;
 
@@ -31,14 +32,7 @@ impl fmt::Debug for StreamArrival<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StreamArrival")
             .field("arriving", &self.arriving)
-            .field(
-                "properties",
-                &self
-                    .properties
-                    .iter()
-                    .map(|(name, _)| name)
-                    .collect::<Vec<_>>(),
-            )
+            .field("properties", &Names(self.properties))
             .finish_non_exhaustive()
     }
 }

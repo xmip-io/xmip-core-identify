@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+// A Party's bytes and text are read here: every offset, length and index is
+// checked and refused when it does not fit, never wrapped or a panic.
+#![warn(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 //! The first gate: who is claimed.
 //!
@@ -114,11 +117,20 @@ impl fmt::Debug for Presented {
             .field("value", &self.value)
             .field("established", &self.established)
             .field("evidence", &self.evidence)
-            .field(
-                "proof",
-                &self.proof.iter().map(|(name, _)| name).collect::<Vec<_>>(),
-            )
+            .field("proof", &Names(&self.proof))
             .finish_non_exhaustive()
+    }
+}
+
+/// The names of name-value pairs and never their values, shown in place:
+/// how a Debug shows pairs a secret may be among.
+pub(crate) struct Names<'a>(pub(crate) &'a [(String, String)]);
+
+impl fmt::Debug for Names<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list()
+            .entries(self.0.iter().map(|(name, _)| name))
+            .finish()
     }
 }
 
@@ -207,6 +219,20 @@ impl Presented {
 }
 
 xcore::declare_error!(IdentifyError);
+
+/// A proof's base64 back to bytes — a Basic credential, a Negotiate token,
+/// an NTLM message, a SAML message — refused without its text.
+///
+/// # Errors
+///
+/// `the {what} is not base64`, and no more.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the decoder's refusal quotes the text it refused, and a proof is never recorded"
+)]
+pub fn decode_proof(text: &str, what: &str) -> Result<Vec<u8>, IdentifyError> {
+    codec::base64::decode(text).map_err(|_| IdentifyError::new(format!("the {what} is not base64")))
+}
 
 /// An address that is not one, in what a technology reads.
 impl From<net::NetError> for IdentifyError {
@@ -360,9 +386,13 @@ mod tests {
         }
 
         fn identify(&self, message: &Message) -> Result<Option<Presented>, IdentifyError> {
-            let bytes = message.sections()[0].stream.load()?;
-            let text = core::str::from_utf8(bytes).map_err(|_| IdentifyError {
-                message: "the interchange envelope is not text".to_string(),
+            let section = message
+                .sections()
+                .first()
+                .ok_or_else(|| IdentifyError::new("the Message has no section"))?;
+            let bytes = section.stream.load()?;
+            let text = core::str::from_utf8(bytes).map_err(|refused| {
+                IdentifyError::new(format!("the interchange envelope is not text: {refused}"))
             })?;
 
             Ok(text
@@ -490,8 +520,10 @@ mod tests {
         )
         .expect("every identifier should read the arrival");
 
-        assert_eq!(claims.len(), 1);
-        assert_eq!(claims[0].value, "CN=party-x.example");
+        let [claim] = claims.as_slice() else {
+            panic!("one claim should be read, and {claims:?} were");
+        };
+        assert_eq!(claim.value, "CN=party-x.example");
     }
 
     #[test]
@@ -540,9 +572,11 @@ mod tests {
         let claims = identify_message(&identifiers, &message(b"ISA*PARTYX"))
             .expect("the envelope should be read");
 
-        assert_eq!(claims.len(), 1);
-        assert_eq!(claims[0].layer(), Layer::Message);
-        assert_eq!(claims[0].value, "PARTYX");
+        let [claim] = claims.as_slice() else {
+            panic!("one claim should be read, and {claims:?} were");
+        };
+        assert_eq!(claim.layer(), Layer::Message);
+        assert_eq!(claim.value, "PARTYX");
     }
 
     #[test]
