@@ -42,15 +42,17 @@ pub fn under<'a>(value: &'a str, wanted: &str) -> Option<&'a str> {
 pub fn basic(credential: &str) -> Result<(String, String), IdentifyError> {
     let decoded = codec::base64::decode(credential.trim())
         .map_err(|_| IdentifyError::new("the Basic credential is not base64"))?;
-    let text = String::from_utf8(decoded)
+    let mut user = String::from_utf8(decoded)
         .map_err(|_| IdentifyError::new("the Basic credential is not UTF-8"))?;
-    let (user, password) = text.split_once(':').ok_or_else(|| {
+    let colon = user.find(':').ok_or_else(|| {
         IdentifyError::new("the Basic credential has no colon between user and password")
     })?;
-    if user.is_empty() {
+    if colon == 0 {
         return Err(IdentifyError::new("the Basic credential names no user"));
     }
-    Ok((user.to_string(), password.to_string()))
+    let password = user.split_off(colon + 1);
+    user.truncate(colon);
+    Ok((user, password))
 }
 
 /// A bearer token as its claim shows it: the first
@@ -82,7 +84,7 @@ pub fn parameters(list: &str) -> Vec<(String, String)> {
         } else if quoted && character == '\\' {
             escaped = true;
         } else if character == '"' {
-            quoted = !quoted;
+            quoted.toggle();
         } else if character == ',' && !quoted {
             if let Some((name, value)) = current.split_once('=') {
                 pairs.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
@@ -120,7 +122,7 @@ mod tests {
     #[test]
     fn a_basic_credential_is_its_user_and_password() {
         assert_eq!(
-            basic("YWxpY2U6cGVuY2lsOjE=").expect("read"),
+            basic("YWxpY2U6cGVuY2lsOjE=").expect("the credential should be read"),
             ("alice".to_string(), "pencil:1".to_string())
         );
         assert!(basic("not*base64").is_err());

@@ -1,8 +1,8 @@
 //! The sender a message broker delivered a message as (ADR-0019, amendment
 //! 2026-10-31).
 //!
-//! A broker — RabbitMQ, IBM MQ, Amazon SQS — delivers a message with a
-//! field naming who sent it: AMQP's `user-id`, which RabbitMQ refuses unless
+//! A broker — `RabbitMQ`, IBM MQ, Amazon SQS — delivers a message with a
+//! field naming who sent it: AMQP's `user-id`, which `RabbitMQ` refuses unless
 //! it is the user the publishing connection authenticated as; IBM MQ's
 //! `UserIdentifier`; SQS's `SenderId`, which the service writes itself.
 //! The transport that received the message writes the field under its own
@@ -65,7 +65,9 @@ mod tests {
             .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
             .collect();
         let arrival = StreamArrival::new(Arriving::Pushed, "https://queue/1#m", &properties);
-        Broker.identify(&arrival).expect("read")
+        Broker
+            .identify(&arrival)
+            .expect("the arrival should be read")
     }
 
     #[test]
@@ -75,7 +77,7 @@ mod tests {
             (BROKER, "sqs.eu-north-1.amazonaws.com"),
             (BROKER_VERIFIED, TLS_HANDSHAKE_VERIFIED),
         ])
-        .expect("a claim");
+        .expect("the arrival should carry a claim");
 
         assert_eq!(claim.mechanism.name(), "broker");
         assert_eq!(claim.value, "AIDAEXAMPLE");
@@ -90,7 +92,8 @@ mod tests {
     fn no_sender_field_or_an_empty_one_is_no_claim() {
         assert!(identified(&[(BROKER, "broker.example")]).is_none());
         assert!(identified(&[(AMQP_USER_ID, " ")]).is_none());
-        let claim = identified(&[(AMQP_USER_ID, "orders")]).expect("a claim");
+        let claim =
+            identified(&[(AMQP_USER_ID, "orders")]).expect("the arrival should carry a claim");
         assert_eq!(claim.proof(BROKER_CONNECTION), None);
     }
 }

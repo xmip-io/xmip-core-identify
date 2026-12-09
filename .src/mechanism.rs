@@ -11,7 +11,10 @@
 //! repository that implements it, so a configuration's word and the module
 //! cannot drift apart.
 
-use xcore::{Assurance::*, IdentityClass::*, Layer::*, Mechanism};
+use xcore::Assurance::{Authenticates, Identifies};
+use xcore::IdentityClass::{Federated, HighAssurance, SharedSecret};
+use xcore::Layer::Transport;
+use xcore::Mechanism;
 
 /// The module these are declared by.
 const MODULE: &str = env!("CARGO_PKG_NAME");
@@ -112,7 +115,7 @@ pub fn saml() -> Mechanism {
     Mechanism::declare(MODULE, "saml", Federated, Transport, Authenticates)
 }
 
-/// NTLMv2. A challenge and a response over the stored NT hash.
+/// `NTLMv2`. A challenge and a response over the stored NT hash.
 #[must_use]
 pub fn ntlm() -> Mechanism {
     Mechanism::declare(MODULE, "ntlm", SharedSecret, Transport, Authenticates)

@@ -91,13 +91,13 @@ impl Sealed {
     /// Where it has no encryption type or no cipher.
     pub fn read(sealed: &Element<'_>, what: &str) -> Result<Self, IdentifyError> {
         Ok(Self {
-            encryption_type: required(sealed, 0, &format!("encryption type on its {what}"))?
+            encryption_type: required(sealed, 0, format_args!("encryption type on its {what}"))?
                 .integer()
                 .ok_or_else(|| {
                     IdentifyError::new(format!("the {what}'s encryption type is not read"))
                 })?,
             key_version: sealed.field(1)?.and_then(|kvno| kvno.integer()),
-            cipher: required(sealed, 2, &format!("cipher in its {what}"))?
+            cipher: required(sealed, 2, format_args!("cipher in its {what}"))?
                 .content
                 .to_vec(),
         })
@@ -242,7 +242,7 @@ impl Ticket {
 }
 
 /// `[number]` of a Kerberos `SEQUENCE`, which must be there: the error says
-/// `what` is missing.
+/// `what` is missing, and `what` is written only when it is.
 ///
 /// # Errors
 ///
@@ -250,7 +250,7 @@ impl Ticket {
 pub fn required<'a>(
     sequence: &Element<'a>,
     number: u8,
-    what: &str,
+    what: impl core::fmt::Display,
 ) -> Result<Element<'a>, IdentifyError> {
     sequence
         .field(number)?
@@ -313,7 +313,10 @@ pub fn time(element: &Element<'_>) -> Option<i64> {
 /// [`crate::ServicePrincipalName`] and [`crate::UserPrincipalName`] write.
 #[must_use]
 pub fn written(components: &[String], realm: &str) -> String {
-    format!("{}@{realm}", components.join("/"))
+    let mut written = components.join("/");
+    written.push('@');
+    written.push_str(realm);
+    written
 }
 
 pub mod fixture;
@@ -330,7 +333,7 @@ mod tests {
 
     #[test]
     fn the_realm_the_service_and_the_sealed_part_are_read_out_of_the_ticket() {
-        let ticket = Ticket::parse(&request()).expect("an AP-REQ");
+        let ticket = Ticket::parse(&request()).expect("the fixture should be an AP-REQ");
 
         assert_eq!(ticket.realm, "EXAMPLE.COM");
         assert_eq!(ticket.service, ["HTTP", "xmip.example"]);
@@ -340,7 +343,9 @@ mod tests {
         assert_eq!(ticket.cipher, b"sealed:alice");
 
         let with = fixture::ap_req_with(&["HTTP", "h"], "R", b"t", b"sealed:now");
-        let authenticator = Ticket::parse(&with).expect("an AP-REQ").authenticator;
+        let authenticator = Ticket::parse(&with)
+            .expect("the fixture should be an AP-REQ")
+            .authenticator;
         assert_eq!(
             authenticator,
             Sealed {
@@ -353,7 +358,7 @@ mod tests {
 
     #[test]
     fn a_ticket_is_found_under_spnego_under_gss_api_and_bare() {
-        let expected = Ticket::parse(&request()).expect("an AP-REQ");
+        let expected = Ticket::parse(&request()).expect("the fixture should be an AP-REQ");
 
         for token in [
             spnego(&kerberos(&request())),
@@ -361,7 +366,7 @@ mod tests {
             request(),
         ] {
             assert_eq!(
-                Ticket::from_negotiate(&token).expect("read"),
+                Ticket::from_negotiate(&token).expect("the bytes should be read"),
                 Some(expected.clone())
             );
         }
@@ -371,7 +376,7 @@ mod tests {
             &[TOKEN_AP_REQ.to_vec(), request()].concat(),
         );
         assert_eq!(
-            Ticket::from_negotiate(&legacy).expect("read"),
+            Ticket::from_negotiate(&legacy).expect("the bytes should be read"),
             Some(expected)
         );
     }
@@ -384,22 +389,33 @@ mod tests {
             &tlv(SEQUENCE, &field(0, &tlv(0x0a, &[1]))),
         );
 
-        assert_eq!(Ticket::from_negotiate(ntlm).expect("read"), None);
-        assert_eq!(Ticket::from_negotiate(&spnego(ntlm)).expect("read"), None);
-        assert_eq!(Ticket::from_negotiate(&response).expect("read"), None);
+        assert_eq!(
+            Ticket::from_negotiate(ntlm).expect("the bytes should be read"),
+            None
+        );
+        assert_eq!(
+            Ticket::from_negotiate(&spnego(ntlm)).expect("the bytes should be read"),
+            None
+        );
+        assert_eq!(
+            Ticket::from_negotiate(&response).expect("the bytes should be read"),
+            None
+        );
     }
 
     #[test]
     fn what_is_not_an_ap_req_is_refused_with_the_reason() {
         let reply = gss(KERBEROS, &[vec![0x02, 0x00], request()].concat());
-        let failure = Ticket::from_negotiate(&reply).expect_err("an AP-REP");
+        let failure = Ticket::from_negotiate(&reply).expect_err("an AP-REP should be refused");
         assert!(failure.message.contains("not an AP-REQ"), "{failure}");
 
         let other = gss(&[0x2a, 0x03], &[]);
-        let failure = Ticket::from_negotiate(&other).expect_err("another mechanism");
+        let failure =
+            Ticket::from_negotiate(&other).expect_err("another mechanism should be refused");
         assert!(failure.message.contains("neither SPNEGO nor Kerberos"));
 
-        let failure = Ticket::from_negotiate(&tlv(SEQUENCE, &[1, 2, 3])).expect_err("refused");
+        let failure = Ticket::from_negotiate(&tlv(SEQUENCE, &[1, 2, 3]))
+            .expect_err("a bare SEQUENCE should be refused");
         assert!(failure.message.contains("neither GSS-API"));
 
         let mut truncated = kerberos(&request());
@@ -407,7 +423,7 @@ mod tests {
         assert!(Ticket::from_negotiate(&truncated).is_err());
     }
 
-    /// `token` inside `levels` NegTokenResps, each the next's
+    /// `token` inside `levels` `NegTokenResp`s, each the next's
     /// `responseToken`.
     fn responses(levels: usize, token: &[u8]) -> Vec<u8> {
         (0..levels).fold(token.to_vec(), |inner, _| {
@@ -419,9 +435,10 @@ mod tests {
     #[test]
     fn mechanism_tokens_nested_past_the_estates_depth_are_refused_in_words() {
         let deepest = codec::depth::MAX_DEPTH;
-        let expected = Ticket::parse(&request()).expect("an AP-REQ");
+        let expected = Ticket::parse(&request()).expect("the fixture should be an AP-REQ");
         assert_eq!(
-            Ticket::from_negotiate(&responses(deepest, &request())).expect("read"),
+            Ticket::from_negotiate(&responses(deepest, &request()))
+                .expect("the bytes should be read"),
             Some(expected),
             "as deep as Xmip reads"
         );
@@ -429,8 +446,8 @@ mod tests {
         // An unauthenticated header nesting one token in the next: it was
         // read a level a token until the node's stack ran out.
         for levels in [deepest + 1, 2_000] {
-            let refused =
-                Ticket::from_negotiate(&responses(levels, &request())).expect_err("too deep");
+            let refused = Ticket::from_negotiate(&responses(levels, &request()))
+                .expect_err("a token nested too deep should be refused");
             assert_eq!(
                 refused.message,
                 "a Negotiate token nests past the 64 levels Xmip reads"
@@ -441,13 +458,14 @@ mod tests {
     #[test]
     fn a_missing_field_is_named_and_a_principal_is_its_components() {
         let sequence = tlv(SEQUENCE, &field(0, &tlv(INTEGER, &[5])));
-        let (element, _) = Element::read(&sequence).expect("read");
-        let failure = required(&element, 3, "ticket").expect_err("missing");
+        let (element, _) = Element::read(&sequence).expect("the bytes should be read");
+        let failure =
+            required(&element, 3, "ticket").expect_err("a missing field should be refused");
         assert!(failure.message.contains("has no ticket"));
 
         let name = fixture::principal_name(&["host", "pc1.example"]);
-        let (name, _) = Element::read(&name).expect("read");
-        let components = principal(name).expect("a name");
+        let (name, _) = Element::read(&name).expect("the bytes should be read");
+        let components = principal(name).expect("the principal name should be read");
         assert_eq!(components, ["host", "pc1.example"]);
         assert_eq!(
             written(&components, "EXAMPLE.COM"),
@@ -459,7 +477,7 @@ mod tests {
     fn a_kerberos_time_is_whole_seconds_in_utc_and_nothing_else() {
         let at = |text: &str| {
             let encoded = tlv(GENERALIZED_TIME, text.as_bytes());
-            time(&Element::read(&encoded).expect("read").0)
+            time(&Element::read(&encoded).expect("the bytes should be read").0)
         };
 
         assert_eq!(at("19700101000000Z"), Some(0));
@@ -475,7 +493,8 @@ mod tests {
     fn a_kerberos_string_is_a_general_string_read_as_utf8() {
         let read = |tag: u8, bytes: &[u8]| {
             let encoded = tlv(tag, bytes);
-            string(&Element::read(&encoded).expect("read").0).map(str::to_string)
+            string(&Element::read(&encoded).expect("the bytes should be read").0)
+                .map(str::to_string)
         };
         assert_eq!(read(GENERAL_STRING, b"HTTP").as_deref(), Some("HTTP"));
         assert_eq!(read(OCTET_STRING, b"HTTP"), None, "another type");

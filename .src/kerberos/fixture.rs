@@ -64,10 +64,9 @@ pub fn ap_req_with(service: &[&str], realm: &str, cipher: &[u8], authenticator: 
 /// RFC 2743 framing around a mechanism's token.
 #[must_use]
 pub fn gss(mechanism: &[u8], inner: &[u8]) -> Vec<u8> {
-    tlv(
-        application(0),
-        &[tlv(OBJECT_IDENTIFIER, mechanism), inner.to_vec()].concat(),
-    )
+    let mut token = tlv(OBJECT_IDENTIFIER, mechanism);
+    token.extend_from_slice(inner);
+    tlv(application(0), &token)
 }
 
 /// An AP-REQ as Kerberos's own GSS-API token.
