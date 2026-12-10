@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+// A Party's bytes and text are read here: every offset, length and index is
+// checked and refused when it does not fit, never wrapped or a panic.
+#![warn(clippy::arithmetic_side_effects, clippy::indexing_slicing)]
 
 //! The first gate: who is claimed.
 //!
@@ -22,8 +25,9 @@
 //!
 //! Independent of how the Stream arrived. A pushed Stream can yield a detected
 //! identity; a scheduled pickup can only yield an inferred one, because there
-//! was nobody there to pass anything. [`Established`] and [`Arriving`] are both
-//! on the record because the pair is what makes a disputed Journey explicable.
+//! was nobody there to pass anything. [`Established`] and
+//! [`Arriving`](xcore::Arriving) are both on the record because the pair is
+//! what makes a disputed Journey explicable.
 //!
 //! Separate from authentication because the estate needs them separate. X12
 //! identifies and never authenticates; a client certificate does both at once
@@ -59,6 +63,7 @@
 //! nothing to say.
 
 pub mod api_key;
+mod arrival;
 pub mod authorization;
 pub mod broker;
 mod content;
@@ -69,78 +74,13 @@ pub mod mechanism;
 pub mod principal;
 pub mod saml;
 
+pub use arrival::StreamArrival;
 pub use content::text;
 pub use principal::{PrincipalName, ServicePrincipalName, UserPrincipalName};
 
 use message::Message;
 use std::fmt;
-use xcore::{Arriving, Established, Layer, Mechanism};
-
-/// A Stream arriving, and everything readable about it before a Message exists.
-///
-/// How it got here, where it came from, and whatever the transport can say
-/// about the connection — header values, a certificate subject, a peer
-/// address, the path a file was dropped on. **Not its content**: the
-/// transport gates run before anything of it is read or kept, so an
-/// identifier cannot parse what an unauthorized sender sent
-/// (`runtime-model.md` section 5), and the type holds that. A mechanism that
-/// needs the content is a message mechanism ([`MessageIdentifier`]).
-///
-/// Deliberately untyped beyond that. Each transport has its own vocabulary and
-/// each [`TransportIdentifier`] knows which names its mechanism cares about;
-/// enumerating them centrally would mean every new transport editing this
-/// crate.
-pub struct StreamArrival<'a> {
-    arriving: Arriving,
-    source_uri: &'a str,
-    properties: &'a [(String, String)],
-}
-
-impl<'a> StreamArrival<'a> {
-    #[must_use]
-    pub const fn new(
-        arriving: Arriving,
-        source_uri: &'a str,
-        properties: &'a [(String, String)],
-    ) -> Self {
-        Self {
-            arriving,
-            source_uri,
-            properties,
-        }
-    }
-
-    /// Pushed, detected or scheduled.
-    ///
-    /// An identifier reads this rather than assuming a caller. There is nobody
-    /// on the other end of a scheduled pickup, so a mechanism that expects a
-    /// presented credential has nothing to say about one.
-    #[must_use]
-    pub const fn arriving(&self) -> Arriving {
-        self.arriving
-    }
-
-    /// Where it came from. The identity of a drop folder is its path, so this
-    /// is a claim on its own for the `circumstance` mechanism.
-    #[must_use]
-    pub const fn source_uri(&self) -> &str {
-        self.source_uri
-    }
-
-    #[must_use]
-    pub fn property(&self, name: &str) -> Option<&str> {
-        self.properties
-            .iter()
-            .find(|(candidate, _)| candidate == name)
-            .map(|(_, value)| value.as_str())
-    }
-
-    pub fn properties(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.properties
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str()))
-    }
-}
+use xcore::{Established, Layer, Mechanism};
 
 /// A claim, read out of an arrival and not yet proven.
 ///
@@ -177,10 +117,19 @@ impl fmt::Debug for Presented {
             .field("value", &self.value)
             .field("established", &self.established)
             .field("evidence", &self.evidence)
-            .field(
-                "proof",
-                &self.proof.iter().map(|(name, _)| name).collect::<Vec<_>>(),
-            )
+            .field("proof", &Names(&self.proof))
+            .finish_non_exhaustive()
+    }
+}
+
+/// The names of name-value pairs and never their values, shown in place:
+/// how a Debug shows pairs a secret may be among.
+pub(crate) struct Names<'a>(pub(crate) &'a [(String, String)]);
+
+impl fmt::Debug for Names<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list()
+            .entries(self.0.iter().map(|(name, _)| name))
             .finish()
     }
 }
@@ -253,8 +202,11 @@ impl Presented {
     #[must_use]
     pub fn without_proof(&self) -> Self {
         Self {
+            mechanism: self.mechanism.clone(),
+            value: self.value.clone(),
+            established: self.established,
+            evidence: self.evidence.clone(),
             proof: Vec::new(),
-            ..self.clone()
         }
     }
 
@@ -267,6 +219,20 @@ impl Presented {
 }
 
 xcore::declare_error!(IdentifyError);
+
+/// A proof's base64 back to bytes — a Basic credential, a Negotiate token,
+/// an NTLM message, a SAML message — refused without its text.
+///
+/// # Errors
+///
+/// `the {what} is not base64`, and no more.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the decoder's refusal quotes the text it refused, and a proof is never recorded"
+)]
+pub fn decode_proof(text: &str, what: &str) -> Result<Vec<u8>, IdentifyError> {
+    codec::base64::decode(text).map_err(|_| IdentifyError::new(format!("the {what} is not base64")))
+}
 
 /// An address that is not one, in what a technology reads.
 impl From<net::NetError> for IdentifyError {
@@ -355,15 +321,10 @@ pub fn identify_transport(
     identifiers: &[&dyn TransportIdentifier],
     arrival: &StreamArrival<'_>,
 ) -> Result<Vec<Presented>, IdentifyError> {
-    let mut claims = Vec::new();
-
-    for identifier in identifiers {
-        if let Some(claim) = identifier.identify(arrival)? {
-            claims.push(claim);
-        }
-    }
-
-    Ok(claims)
+    identifiers
+        .iter()
+        .filter_map(|identifier| identifier.identify(arrival).transpose())
+        .collect()
 }
 
 /// Read every claim the Message carries. Runs after Message creation and
@@ -376,15 +337,10 @@ pub fn identify_message(
     identifiers: &[&dyn MessageIdentifier],
     message: &Message,
 ) -> Result<Vec<Presented>, IdentifyError> {
-    let mut claims = Vec::new();
-
-    for identifier in identifiers {
-        if let Some(claim) = identifier.identify(message)? {
-            claims.push(claim);
-        }
-    }
-
-    Ok(claims)
+    identifiers
+        .iter()
+        .filter_map(|identifier| identifier.identify(message).transpose())
+        .collect()
 }
 
 #[cfg(test)]
@@ -396,7 +352,7 @@ mod tests {
     };
     use stream::Stream;
     use xcore::mechanism::stand_in;
-    use xcore::{MessageId, SectionId, StreamId};
+    use xcore::{Arriving, MessageId, SectionId, StreamId};
 
     use crate::mechanism;
 
@@ -430,9 +386,13 @@ mod tests {
         }
 
         fn identify(&self, message: &Message) -> Result<Option<Presented>, IdentifyError> {
-            let bytes = message.sections()[0].stream.load()?;
-            let text = core::str::from_utf8(bytes).map_err(|_| IdentifyError {
-                message: "the interchange envelope is not text".to_string(),
+            let section = message
+                .sections()
+                .first()
+                .ok_or_else(|| IdentifyError::new("the Message has no section"))?;
+            let bytes = section.stream.load()?;
+            let text = core::str::from_utf8(bytes).map_err(|refused| {
+                IdentifyError::new(format!("the interchange envelope is not text: {refused}"))
             })?;
 
             Ok(text
@@ -532,7 +492,7 @@ mod tests {
                 &properties,
             ),
         )
-        .expect("read");
+        .expect("every identifier should read the arrival");
 
         assert_eq!(claims.len(), 2);
         assert!(claims.iter().all(|claim| claim.layer() == Layer::Transport));
@@ -558,10 +518,12 @@ mod tests {
                 &properties,
             ),
         )
-        .expect("read");
+        .expect("every identifier should read the arrival");
 
-        assert_eq!(claims.len(), 1);
-        assert_eq!(claims[0].value, "CN=party-x.example");
+        let [claim] = claims.as_slice() else {
+            panic!("one claim should be read, and {claims:?} were");
+        };
+        assert_eq!(claim.value, "CN=party-x.example");
     }
 
     #[test]
@@ -576,7 +538,7 @@ mod tests {
                 &identifiers,
                 &StreamArrival::new(Arriving::Pushed, "file:///in/x", &[])
             )
-            .expect("read"),
+            .expect("an arrival carrying nothing should still be read"),
             [] as [Presented; 0]
         );
     }
@@ -593,7 +555,7 @@ mod tests {
             &identifiers,
             &StreamArrival::new(Arriving::Pushed, "file:///in/x", &[]),
         )
-        .expect_err("should fail");
+        .expect_err("a certificate that does not parse should fail the gate");
 
         assert_eq!(failure.to_string(), "the certificate did not parse");
     }
@@ -607,11 +569,14 @@ mod tests {
         let envelope = FromEnvelope;
         let identifiers: [&dyn MessageIdentifier; 1] = [&envelope];
 
-        let claims = identify_message(&identifiers, &message(b"ISA*PARTYX")).expect("read");
+        let claims = identify_message(&identifiers, &message(b"ISA*PARTYX"))
+            .expect("the envelope should be read");
 
-        assert_eq!(claims.len(), 1);
-        assert_eq!(claims[0].layer(), Layer::Message);
-        assert_eq!(claims[0].value, "PARTYX");
+        let [claim] = claims.as_slice() else {
+            panic!("one claim should be read, and {claims:?} were");
+        };
+        assert_eq!(claim.layer(), Layer::Message);
+        assert_eq!(claim.value, "PARTYX");
     }
 
     #[test]

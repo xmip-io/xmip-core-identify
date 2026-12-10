@@ -64,7 +64,7 @@ pub const CERTIFICATE_CHAIN: &str = "certificate.chain";
 /// base64: the one proof that the sender holds the certificate's key, which
 /// a chain alone, anyone's to forward, never is.
 pub const CERTIFICATE_SIGNATURE: &str = "certificate.signature";
-/// What that signature covers, base64: a CMS SignerInfo's signed attributes
+/// What that signature covers, base64: a CMS `SignerInfo`'s signed attributes
 /// as they are signed, a DER `SET` (RFC 5652 section 5.4), which carry the
 /// `messageDigest` of the content — a few hundred bytes, never the content.
 pub const CERTIFICATE_SIGNED: &str = "certificate.signed";

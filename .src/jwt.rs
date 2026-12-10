@@ -33,16 +33,15 @@ pub fn carried<'a>(raw: &'a str, scheme: Option<&str>) -> Option<&'a str> {
 /// principal name and yields nothing.
 #[must_use]
 pub fn principal(token: &Token) -> Option<PrincipalName> {
-    let users: Vec<&str> = ["upn", "preferred_username"]
+    let mut users = ["upn", "preferred_username"]
         .iter()
         .filter_map(|claim| token.claim(claim))
-        .collect();
+        .peekable();
     let application = token.claim("idtyp") == Some("app");
 
-    if !application && !users.is_empty() {
+    if !application && users.peek().is_some() {
         return users
-            .iter()
-            .find_map(|text| UserPrincipalName::parse(text))
+            .find_map(UserPrincipalName::parse)
             .map(PrincipalName::User);
     }
 

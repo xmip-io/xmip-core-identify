@@ -9,6 +9,8 @@
 //! one assertion could name one principal to the first gate and another to
 //! the second. The rule is here, and each gate hands it what it read.
 
+use std::borrow::Cow;
+
 use crate::{IdentifyError, UserPrincipalName};
 
 /// The `Name` of the attribute an identity provider carries a user principal
@@ -30,9 +32,13 @@ pub const NAMING_FORMATS: [&str; 3] = [
 ///
 /// Where the text is not base64.
 pub fn decode(text: &str) -> Result<Vec<u8>, IdentifyError> {
-    let compact: String = text.split_whitespace().collect();
-    codec::base64::decode(&compact)
-        .map_err(|_| IdentifyError::new("the SAML message is not base64"))
+    let text = text.trim();
+    let compact: Cow<'_, str> = if text.contains(char::is_whitespace) {
+        Cow::Owned(text.split_whitespace().collect())
+    } else {
+        Cow::Borrowed(text)
+    };
+    crate::decode_proof(&compact, "SAML message")
 }
 
 /// Whether an attribute of this `Name` carries a user principal name: the
@@ -67,7 +73,8 @@ mod tests {
 
     #[test]
     fn a_naming_name_id_is_the_principal_and_an_opaque_one_defers_to_the_attribute() {
-        let named = user_principal("jane@corp.example", None, None).expect("a name");
+        let named = user_principal("jane@corp.example", None, None)
+            .expect("a NameID of no format should name the principal");
         assert_eq!(named.to_string(), "jane@corp.example");
 
         let opaque = user_principal(
@@ -75,7 +82,7 @@ mod tests {
             Some(PERSISTENT),
             Some("jane@other.example"),
         )
-        .expect("the attribute");
+        .expect("the attribute should name the principal");
         assert_eq!(opaque.to_string(), "jane@other.example");
 
         assert_eq!(user_principal("x7f3", Some(PERSISTENT), None), None);
@@ -90,9 +97,9 @@ mod tests {
 
     #[test]
     fn base64_is_read_padded_or_not_across_lines() {
-        assert_eq!(decode("YW\nJj").expect("read"), b"abc");
-        assert_eq!(decode("YWI=").expect("read"), b"ab");
-        assert_eq!(decode("YWI").expect("read"), b"ab");
+        assert_eq!(decode("YW\nJj").expect("the base64 should decode"), b"abc");
+        assert_eq!(decode("YWI=").expect("the base64 should decode"), b"ab");
+        assert_eq!(decode("YWI").expect("the base64 should decode"), b"ab");
         assert!(decode("not*base64").is_err());
     }
 }

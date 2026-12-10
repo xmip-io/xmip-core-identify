@@ -254,8 +254,10 @@ mod tests {
 
     #[test]
     fn a_user_principal_name_reads_the_same_from_either_form() {
-        let modern = UserPrincipalName::parse("Jane@Party-X.Example").expect("a name");
-        let older = UserPrincipalName::parse("PARTY-X.EXAMPLE\\jane").expect("a name");
+        let modern = UserPrincipalName::parse("Jane@Party-X.Example")
+            .expect("the text should be a principal name");
+        let older = UserPrincipalName::parse("PARTY-X.EXAMPLE\\jane")
+            .expect("the text should be a principal name");
 
         assert_eq!(modern.to_string(), "Jane@party-x.example");
         assert_eq!(modern.user(), "Jane");
@@ -266,7 +268,8 @@ mod tests {
 
     #[test]
     fn the_last_at_sign_divides_and_a_bare_user_is_not_a_principal_name() {
-        let guest = UserPrincipalName::parse("jane@home.example@party-x.example").expect("a name");
+        let guest = UserPrincipalName::parse("jane@home.example@party-x.example")
+            .expect("the text should be a principal name");
 
         assert_eq!(guest.user(), "jane@home.example");
         assert_eq!(guest.domain(), "party-x.example");
@@ -278,8 +281,8 @@ mod tests {
 
     #[test]
     fn a_service_principal_name_keeps_its_class_and_folds_its_host_and_realm() {
-        let web =
-            ServicePrincipalName::parse("HTTP/Xmip.Example.:8443@EXAMPLE.COM").expect("a name");
+        let web = ServicePrincipalName::parse("HTTP/Xmip.Example.:8443@EXAMPLE.COM")
+            .expect("the text should be a principal name");
 
         assert_eq!(web.class(), "HTTP");
         assert_eq!(web.host(), "xmip.example");
@@ -287,7 +290,8 @@ mod tests {
         assert_eq!(web.realm(), Some("example.com"));
         assert_eq!(web.to_string(), "HTTP/xmip.example:8443@example.com");
 
-        let sql = ServicePrincipalName::parse("MSSQLSvc/db01.example/orders").expect("a name");
+        let sql = ServicePrincipalName::parse("MSSQLSvc/db01.example/orders")
+            .expect("the text should be a principal name");
         assert_eq!(sql.to_string(), "MSSQLSvc/db01.example/orders");
         assert!(ServicePrincipalName::parse("xmip.example").is_none());
         assert!(ServicePrincipalName::parse("HTTP/host:notaport").is_none());
@@ -295,10 +299,14 @@ mod tests {
 
     #[test]
     fn a_service_without_a_realm_is_the_same_service_in_any_realm() {
-        let bare = ServicePrincipalName::parse("HTTP/xmip.example").expect("a name");
-        let placed = ServicePrincipalName::parse("HTTP/XMIP.example@EXAMPLE.COM").expect("a name");
-        let elsewhere = ServicePrincipalName::parse("HTTP/xmip.example@OTHER.COM").expect("a name");
-        let other = ServicePrincipalName::parse("http/xmip.example").expect("a name");
+        let bare = ServicePrincipalName::parse("HTTP/xmip.example")
+            .expect("the text should be a principal name");
+        let placed = ServicePrincipalName::parse("HTTP/XMIP.example@EXAMPLE.COM")
+            .expect("the text should be a principal name");
+        let elsewhere = ServicePrincipalName::parse("HTTP/xmip.example@OTHER.COM")
+            .expect("the text should be a principal name");
+        let other = ServicePrincipalName::parse("http/xmip.example")
+            .expect("the text should be a principal name");
 
         assert!(bare.is(&placed));
         assert!(!placed.is(&elsewhere));
@@ -307,8 +315,10 @@ mod tests {
 
     #[test]
     fn text_says_which_kind_it_is_and_where_its_evidence_goes() {
-        let user = PrincipalName::parse("jane@party-x.example").expect("a user");
-        let service = PrincipalName::parse("HTTP/xmip.example@EXAMPLE.COM").expect("a service");
+        let user =
+            PrincipalName::parse("jane@party-x.example").expect("the text should name a user");
+        let service = PrincipalName::parse("HTTP/xmip.example@EXAMPLE.COM")
+            .expect("the text should name a service");
 
         assert_eq!(user.evidence(), evidence::PRINCIPAL_USER);
         assert_eq!(service.evidence(), evidence::PRINCIPAL_SERVICE);
