@@ -34,3 +34,4 @@ net = { workspace = true }
 xcore = { workspace = true, features = ["test-support"] }
 
 [lints]
+workspace = true
