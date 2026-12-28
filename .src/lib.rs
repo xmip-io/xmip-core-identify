@@ -81,6 +81,7 @@ pub use principal::{PrincipalName, ServicePrincipalName, UserPrincipalName};
 use message::Message;
 use std::fmt;
 use xcore::{Established, Layer, Mechanism};
+use zeroize::Zeroizing;
 
 /// A claim, read out of an arrival and not yet proven.
 ///
@@ -106,8 +107,9 @@ pub struct Presented {
     pub evidence: Vec<(String, String)>,
     /// What proves it, under names the mechanism owns — `basic.credential`,
     /// `digest.response`, `ntlm.authenticate`, `jwt.token`. Read by the
-    /// authenticator of the same mechanism; never on the record.
-    proof: Vec<(String, String)>,
+    /// authenticator of the same mechanism; never on the record, and wiped
+    /// as the claim is dropped.
+    proof: Vec<(String, Zeroizing<String>)>,
 }
 
 impl fmt::Debug for Presented {
@@ -124,9 +126,9 @@ impl fmt::Debug for Presented {
 
 /// The names of name-value pairs and never their values, shown in place:
 /// how a Debug shows pairs a secret may be among.
-pub(crate) struct Names<'a>(pub(crate) &'a [(String, String)]);
+pub(crate) struct Names<'a, V>(pub(crate) &'a [(String, V)]);
 
-impl fmt::Debug for Names<'_> {
+impl<V> fmt::Debug for Names<'_, V> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_list()
             .entries(self.0.iter().map(|(name, _)| name))
@@ -174,7 +176,7 @@ impl Presented {
     /// Attach what proves the claim. Not evidence: it never reaches the record.
     #[must_use]
     pub fn with_proof(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
-        self.proof.push((name.into(), value.into()));
+        self.proof.push((name.into(), Zeroizing::new(value.into())));
         self
     }
 

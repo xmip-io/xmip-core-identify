@@ -62,10 +62,50 @@ impl<'a> StreamArrival<'a> {
     }
 
     /// Where it came from. The identity of a drop folder is its path, so this
-    /// is a claim on its own for the `circumstance` mechanism.
+    /// is a claim on its own for the `circumstance` mechanism. Whole, an API
+    /// key in its query included: what a record keeps of it is
+    /// [`StreamArrival::recorded_source`].
     #[must_use]
     pub const fn source_uri(&self) -> &str {
         self.source_uri
+    }
+
+    /// Where it came from, as a record keeps it: the address without its
+    /// user information and its fragment, and of its query each parameter's
+    /// name with `…` for its value, since any of them may be a secret and
+    /// none says that it is.
+    #[must_use]
+    pub fn recorded_source(&self) -> String {
+        let whole = self
+            .source_uri
+            .split_once('#')
+            .map_or(self.source_uri, |(before, _)| before);
+        let (address, query) = whole
+            .split_once('?')
+            .map_or((whole, None), |(address, query)| (address, Some(query)));
+        let mut recorded = String::with_capacity(whole.len());
+        let rest = match address.split_once("://") {
+            Some((scheme, rest)) => {
+                recorded.push_str(scheme);
+                recorded.push_str("://");
+                let authority = rest
+                    .split_once('/')
+                    .map_or(rest, |(authority, _)| authority);
+                let user = authority.rfind('@').and_then(|at| at.checked_add(1));
+                user.and_then(|after| rest.get(after..)).unwrap_or(rest)
+            }
+            None => address,
+        };
+        recorded.push_str(rest);
+        for (at, pair) in query.into_iter().flat_map(|it| it.split('&')).enumerate() {
+            recorded.push(if at == 0 { '?' } else { '&' });
+            if let Some((name, _)) = pair.split_once('=') {
+                recorded.push_str(name);
+                recorded.push('=');
+            }
+            recorded.push('…');
+        }
+        recorded
     }
 
     #[must_use]
@@ -80,5 +120,29 @@ impl<'a> StreamArrival<'a> {
         self.properties
             .iter()
             .map(|(name, value)| (name.as_str(), value.as_str()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_recorded_source_keeps_no_user_information_and_no_value_of_its_query() {
+        for (source, recorded) in [
+            ("file:///in/a@b/c.edi", "file:///in/a@b/c.edi"),
+            ("https://xmip/in", "https://xmip/in"),
+            (
+                "https://xmip/in?code=s3cret&to=a&s3cret#s3cret",
+                "https://xmip/in?code=…&to=…&…",
+            ),
+            ("sftp://party:p@ss@host:22/out", "sftp://host:22/out"),
+            ("ftp://s3cret@host", "ftp://host"),
+            ("/in?s3cret", "/in?…"),
+        ] {
+            let arrival = StreamArrival::new(Arriving::Pushed, source, &[]);
+            assert_eq!(arrival.recorded_source(), recorded);
+            assert_eq!(arrival.source_uri(), source, "a gate reads it whole");
+        }
     }
 }

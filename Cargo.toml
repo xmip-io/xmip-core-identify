@@ -28,6 +28,9 @@ ntlm = { workspace = true }
 jose = { workspace = true }
 # Network primitives, whose failures this crate's error takes with `From`.
 net = { workspace = true }
+# A proof is wiped as its claim is dropped, as the capability above it
+# (authenticate::zeroed) wipes what it holds.
+zeroize = "1"
 
 [dev-dependencies]
 # The mechanisms a test stands in with, which no module declares.

@@ -10,6 +10,7 @@
 //! puts it on the arrival under is `context::property::HTTP_AUTHORIZATION`.
 
 use crate::IdentifyError;
+use zeroize::Zeroizing;
 
 /// How many characters of a bearer token its claim shows.
 pub const BEARER_SHORT_FORM: usize = 8;
@@ -34,7 +35,8 @@ pub fn under<'a>(value: &'a str, wanted: &str) -> Option<&'a str> {
 }
 
 /// RFC 7617: the user-id and password in a Basic credential, the base64
-/// text after `Basic `.
+/// text after `Basic `; the password, and what it was decoded in, wiped as
+/// they are dropped.
 ///
 /// # Errors
 ///
@@ -44,20 +46,17 @@ pub fn under<'a>(value: &'a str, wanted: &str) -> Option<&'a str> {
     reason = "a UTF-8 error says only where the text breaks, a position in a password; the \
               refusal says what broke"
 )]
-pub fn basic(credential: &str) -> Result<(String, String), IdentifyError> {
-    let decoded = crate::decode_proof(credential.trim(), "Basic credential")?;
-    let mut user = String::from_utf8(decoded)
+pub fn basic(credential: &str) -> Result<(String, Zeroizing<String>), IdentifyError> {
+    let decoded = Zeroizing::new(crate::decode_proof(credential.trim(), "Basic credential")?);
+    let pair = str::from_utf8(&decoded)
         .map_err(|_| IdentifyError::new("the Basic credential is not UTF-8"))?;
-    let (named, password) = user.split_once(':').ok_or_else(|| {
+    let (user, password) = pair.split_once(':').ok_or_else(|| {
         IdentifyError::new("the Basic credential has no colon between user and password")
     })?;
-    if named.is_empty() {
+    if user.is_empty() {
         return Err(IdentifyError::new("the Basic credential names no user"));
     }
-    // The user is kept where it was decoded; only the password is copied out.
-    let (named, password) = (named.len(), password.to_owned());
-    user.truncate(named);
-    Ok((user, password))
+    Ok((user.to_owned(), Zeroizing::new(password.to_owned())))
 }
 
 /// A bearer token as its claim shows it: the first
@@ -126,10 +125,9 @@ mod tests {
 
     #[test]
     fn a_basic_credential_is_its_user_and_password() {
-        assert_eq!(
-            basic("YWxpY2U6cGVuY2lsOjE=").expect("the credential should be read"),
-            ("alice".to_string(), "pencil:1".to_string())
-        );
+        let (user, password) =
+            basic("YWxpY2U6cGVuY2lsOjE=").expect("the credential should be read");
+        assert_eq!((user.as_str(), password.as_str()), ("alice", "pencil:1"));
         assert!(basic("not*base64").is_err());
         assert!(basic("YWxpY2U=").is_err(), "no colon");
         assert!(basic("OnBlbmNpbA==").is_err(), "no user");
