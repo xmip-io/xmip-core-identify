@@ -2,7 +2,9 @@
 
 The first gate: who is claimed. It reads a claim out of an arrival — passed
 by the sender, inferred from configuration, or detected in what is there — on
-the transport layer and on the Message layer, and hands it on.
+the transport layer and, once the connection may send, in the content of the
+Xmip Stream, and hands it on. No Xmip Message exists before both are settled
+(ADR-0013, amendment 2026-12-29).
 
 Identification proves nothing. Whether the claim holds is the next gate's
 question, and the two are kept apart because the estate needs them apart: X12

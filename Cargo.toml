@@ -13,7 +13,6 @@ path = ".src/lib.rs"
 [dependencies]
 xcore = { workspace = true }
 stream = { workspace = true }
-message = { workspace = true }
 context = { workspace = true }
 # X.690, for the conversion that lets a technology reading a Kerberos token
 # with it write `?`.

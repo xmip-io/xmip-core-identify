@@ -37,29 +37,32 @@
 //!
 //! # Two entry points, because they run at different times
 //!
-//! ADR-0013's lifecycle runs transport identification **before** Message
-//! creation and message identification **after** it:
+//! The stream that arrives at a Receive Location is identified, authenticated
+//! and authorized, and only then is a Xmip Message made of it (the owner,
+//! 2026-12-29: *The Xmip Message is already in Xmip*). Its connection is asked
+//! first, before a byte is read, and then the content, once its sender may
+//! send:
 //!
 //! ```text
 //! Incoming Stream
 //!     -> Transport identification          <- TransportIdentifier, given a StreamArrival
 //!     -> Transport authentication
 //!     -> Transport authorization
+//!     -> The Xmip Stream, in the Ledger
+//!     -> Optional identification by the content   <- StreamIdentifier, given it
+//!     -> Optional authentication
+//!     -> Optional authorization
 //!     -> Message creation
-//!     -> Default promotion
-//!     -> Optional message identification   <- MessageIdentifier, given a Message
-//!     -> Optional message authentication
-//!     -> Optional message authorization
 //! ```
 //!
 //! So there are two traits rather than one, and no single evidence bag that
-//! pretends both are available at once. A transport identifier cannot see a
-//! Message because there is not one yet, and that is the whole reason **Xmip
+//! pretends both are available at once. A transport identifier cannot see the
+//! content because nothing of it is read yet, and that is the whole reason **Xmip
 //! never parses content from an unauthorized sender**. A type that let it would
 //! reduce the guarantee to a convention.
 //!
-//! *Optional* in that lifecycle means configuration decides whether message
-//! identification applies. The gate is not skipped; it is asked, and may have
+//! *Optional* in that lifecycle means configuration decides whether the
+//! content is asked who sent it. The gate is not skipped; it is asked, and may have
 //! nothing to say.
 
 pub mod api_key;
@@ -78,8 +81,9 @@ pub use arrival::StreamArrival;
 pub use content::text;
 pub use principal::{PrincipalName, ServicePrincipalName, UserPrincipalName};
 
-use message::Message;
+use context::property::TLS_HANDSHAKE_VERIFIED;
 use std::fmt;
+use stream::Stream;
 use xcore::{Established, Layer, Mechanism};
 use zeroize::Zeroizing;
 
@@ -198,6 +202,19 @@ impl Presented {
             .map(|(_, value)| value.as_str())
     }
 
+    /// Whether `value`, a header's or a query parameter's, holds what proves
+    /// the claim, a scheme before it or none: so it is not kept with the
+    /// Stream, whatever name the Location's gate reads it under. The word a
+    /// transport writes for a handshake it verified is no secret.
+    #[must_use]
+    pub fn proven_by(&self, value: &str) -> bool {
+        self.proof.iter().any(|(_, proof)| {
+            !proof.is_empty()
+                && proof.as_str() != TLS_HANDSHAKE_VERIFIED
+                && value.trim_end().ends_with(proof.trim_end())
+        })
+    }
+
     /// The claim as a record may keep it: its mechanism, value, provenance
     /// and evidence, and no proof — what outlives the gate, a refusal
     /// audited among them.
@@ -294,17 +311,18 @@ pub trait TransportIdentifier: Send + Sync {
     fn identify(&self, arrival: &StreamArrival<'_>) -> Result<Option<Presented>, IdentifyError>;
 }
 
-/// Reads one mechanism's claim out of a Message, after it exists.
+/// Reads one mechanism's claim out of a Xmip Stream: its content, or one of its
+/// context properties. Before a Xmip Message is made of it.
 ///
 /// `xmip-core-identify-message`, `-contract`, and the envelope readers behind
 /// X12, EDIFACT and HL7.
-pub trait MessageIdentifier: Send + Sync {
+pub trait StreamIdentifier: Send + Sync {
     fn mechanism(&self) -> Mechanism;
 
     /// # Errors
     ///
     /// As [`TransportIdentifier::identify`].
-    fn identify(&self, message: &Message) -> Result<Option<Presented>, IdentifyError>;
+    fn identify(&self, stream: &Stream) -> Result<Option<Presented>, IdentifyError>;
 }
 
 /// Read every claim the connection carries. Runs before Message creation.
@@ -329,32 +347,27 @@ pub fn identify_transport(
         .collect()
 }
 
-/// Read every claim the Message carries. Runs after Message creation and
-/// default promotion.
+/// Read every claim the Xmip Stream carries. Runs once its sender may send,
+/// and before Message creation.
 ///
 /// # Errors
 ///
 /// As [`identify_transport`].
-pub fn identify_message(
-    identifiers: &[&dyn MessageIdentifier],
-    message: &Message,
+pub fn identify_stream(
+    identifiers: &[&dyn StreamIdentifier],
+    stream: &Stream,
 ) -> Result<Vec<Presented>, IdentifyError> {
     identifiers
         .iter()
-        .filter_map(|identifier| identifier.identify(message).transpose())
+        .filter_map(|identifier| identifier.identify(stream).transpose())
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use context::MessageContext;
-    use message::{
-        ExecutionProfile, MessageDurability, MessagePriority, MessageSection, MessageTreatment,
-    };
-    use stream::Stream;
     use xcore::mechanism::stand_in;
-    use xcore::{Arriving, MessageId, SectionId, StreamId};
+    use xcore::{Arriving, StreamId};
 
     use crate::mechanism;
 
@@ -382,17 +395,13 @@ mod tests {
     /// Reads the head of the Message and calls it an ISA06.
     struct FromEnvelope;
 
-    impl MessageIdentifier for FromEnvelope {
+    impl StreamIdentifier for FromEnvelope {
         fn mechanism(&self) -> Mechanism {
             stand_in::edi_x12_interchange()
         }
 
-        fn identify(&self, message: &Message) -> Result<Option<Presented>, IdentifyError> {
-            let section = message
-                .sections()
-                .first()
-                .ok_or_else(|| IdentifyError::new("the Message has no section"))?;
-            let bytes = section.stream.load()?;
+        fn identify(&self, stream: &Stream) -> Result<Option<Presented>, IdentifyError> {
+            let bytes = stream.load()?;
             let text = core::str::from_utf8(bytes).map_err(|refused| {
                 IdentifyError::new(format!("the interchange envelope is not text: {refused}"))
             })?;
@@ -436,24 +445,6 @@ mod tests {
 
     fn stream(bytes: &'static [u8]) -> Stream {
         Stream::new(StreamId::new(1), bytes.to_vec(), None)
-    }
-
-    fn message(bytes: &'static [u8]) -> Message {
-        Message::received(
-            MessageId::new(2),
-            vec![MessageSection {
-                section_id: SectionId::new(3),
-                name: None,
-                stream: stream(bytes),
-                contract: None,
-            }],
-            MessageContext::new(),
-            MessageTreatment {
-                priority: MessagePriority::Normal,
-                execution_profile: ExecutionProfile::Business,
-                durability: MessageDurability::Recoverable,
-            },
-        )
     }
 
     #[test]
@@ -563,15 +554,15 @@ mod tests {
     }
 
     #[test]
-    fn the_message_gate_needs_a_message_and_the_transport_gate_cannot_have_one() {
-        // ADR-0013's lifecycle, enforced by the signatures rather than by
+    fn the_content_is_asked_of_the_xmip_stream_and_the_connection_has_none() {
+        // The lifecycle, enforced by the signatures rather than by
         // convention: transport identification is handed a StreamArrival and
-        // message identification a Message, so no transport identifier can
-        // read parsed content.
+        // the content's a Xmip Stream, so no transport identifier can read
+        // content, and neither is handed a Xmip Message.
         let envelope = FromEnvelope;
-        let identifiers: [&dyn MessageIdentifier; 1] = [&envelope];
+        let identifiers: [&dyn StreamIdentifier; 1] = [&envelope];
 
-        let claims = identify_message(&identifiers, &message(b"ISA*PARTYX"))
+        let claims = identify_stream(&identifiers, &stream(b"ISA*PARTYX"))
             .expect("the envelope should be read");
 
         let [claim] = claims.as_slice() else {

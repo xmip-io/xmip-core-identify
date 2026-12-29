@@ -1,6 +1,7 @@
 //! A Stream arriving, as the transport gates see it: before a Message exists.
 
 use crate::Names;
+use context::property::HTTP_URI;
 use std::fmt;
 use xcore::Arriving;
 
@@ -13,7 +14,7 @@ use xcore::Arriving;
 /// identifier cannot parse what an unauthorized sender sent
 /// (`runtime-model.md` section 5), and the type holds that. A mechanism that
 /// needs the content is a message mechanism
-/// ([`MessageIdentifier`](crate::MessageIdentifier)).
+/// ([`StreamIdentifier`](crate::StreamIdentifier)).
 ///
 /// Deliberately untyped beyond that. Each transport has its own vocabulary and
 /// each [`TransportIdentifier`](crate::TransportIdentifier) knows which names
@@ -70,6 +71,24 @@ impl<'a> StreamArrival<'a> {
         self.source_uri
     }
 
+    /// Where it came from, as the Xmip Stream made of it keeps it: the
+    /// address without its user information. A transport writes the rest
+    /// itself, the offset of a record or the row of a table in its query, and
+    /// it stays; the query of a request is its sender's, and each parameter of
+    /// it is a property of its own, so it is left out here.
+    #[must_use]
+    pub fn kept_source(&self) -> String {
+        let source = if self.property(HTTP_URI).is_some() {
+            self.source_uri
+                .split_once('?')
+                .map_or(self.source_uri, |(address, _)| address)
+        } else {
+            self.source_uri
+        };
+        let (scheme, rest) = without_user(source);
+        [scheme, rest].concat()
+    }
+
     /// Where it came from, as a record keeps it: the address without its
     /// user information and its fragment, and of its query each parameter's
     /// name with `…` for its value, since any of them may be a secret and
@@ -84,18 +103,8 @@ impl<'a> StreamArrival<'a> {
             .split_once('?')
             .map_or((whole, None), |(address, query)| (address, Some(query)));
         let mut recorded = String::with_capacity(whole.len());
-        let rest = match address.split_once("://") {
-            Some((scheme, rest)) => {
-                recorded.push_str(scheme);
-                recorded.push_str("://");
-                let authority = rest
-                    .split_once('/')
-                    .map_or(rest, |(authority, _)| authority);
-                let user = authority.rfind('@').and_then(|at| at.checked_add(1));
-                user.and_then(|after| rest.get(after..)).unwrap_or(rest)
-            }
-            None => address,
-        };
+        let (scheme, rest) = without_user(address);
+        recorded.push_str(scheme);
         recorded.push_str(rest);
         for (at, pair) in query.into_iter().flat_map(|it| it.split('&')).enumerate() {
             recorded.push(if at == 0 { '?' } else { '&' });
@@ -123,9 +132,44 @@ impl<'a> StreamArrival<'a> {
     }
 }
 
+/// `address` in two: its scheme with what follows it, and the rest without
+/// its user information.
+fn without_user(address: &str) -> (&str, &str) {
+    let Some(at) = address.find("://").and_then(|at| at.checked_add(3)) else {
+        return ("", address);
+    };
+    let (scheme, rest) = address.split_at(at);
+    let authority = rest
+        .split_once('/')
+        .map_or(rest, |(authority, _)| authority);
+    let user = authority.rfind('@').and_then(|at| at.checked_add(1));
+    (
+        scheme,
+        user.and_then(|after| rest.get(after..)).unwrap_or(rest),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_kept_source_keeps_what_its_transport_wrote_and_no_query_of_a_request() {
+        let request = [(HTTP_URI.to_string(), "/in?code=s3cret".to_string())];
+        for (source, properties, kept) in [
+            (
+                "kafka://b:9092/orders/3?offset=41",
+                &[][..],
+                "kafka://b:9092/orders/3?offset=41",
+            ),
+            ("sftp://party:p@ss@host/out/a", &[], "sftp://host/out/a"),
+            ("https://xmip/in?code=s3cret", &request, "https://xmip/in"),
+            ("/in/a@b", &[], "/in/a@b"),
+        ] {
+            let arrival = StreamArrival::new(Arriving::Pushed, source, properties);
+            assert_eq!(arrival.kept_source(), kept);
+        }
+    }
 
     #[test]
     fn a_recorded_source_keeps_no_user_information_and_no_value_of_its_query() {
