@@ -13,7 +13,7 @@ impl From<stream::Unread> for IdentifyError {
 }
 
 /// A Stream's content as text, for a technology that reads a claim in it:
-/// `None` where it was read and is not UTF-8, for the technology to judge,
+/// `None` where it was read and is not text, for the technology to judge,
 /// and an error where it could not be read, which is never "no claim".
 ///
 /// # Errors
@@ -21,7 +21,7 @@ impl From<stream::Unread> for IdentifyError {
 pub fn text(stream: &stream::Stream) -> Result<Option<&str>, IdentifyError> {
     match stream.text() {
         Ok(text) => Ok(Some(text)),
-        Err(stream::TextError::NotUtf8(_)) => Ok(None),
+        Err(stream::TextError::NotUtf8(_) | stream::TextError::NotEncoded(_)) => Ok(None),
         Err(stream::TextError::Unread(unread)) => Err(unread.into()),
     }
 }
