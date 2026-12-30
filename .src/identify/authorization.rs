@@ -9,7 +9,7 @@
 //! reader of the header on either side reads it here. The name the transport
 //! puts it on the arrival under is `context::property::HTTP_AUTHORIZATION`.
 
-use crate::IdentifyError;
+use crate::identify::IdentifyError;
 use zeroize::Zeroizing;
 
 /// How many characters of a bearer token its claim shows.
@@ -47,7 +47,10 @@ pub fn under<'a>(value: &'a str, wanted: &str) -> Option<&'a str> {
               refusal says what broke"
 )]
 pub fn basic(credential: &str) -> Result<(String, Zeroizing<String>), IdentifyError> {
-    let decoded = Zeroizing::new(crate::decode_proof(credential.trim(), "Basic credential")?);
+    let decoded = Zeroizing::new(crate::identify::decode_proof(
+        credential.trim(),
+        "Basic credential",
+    )?);
     let pair = str::from_utf8(&decoded)
         .map_err(|_| IdentifyError::new("the Basic credential is not UTF-8"))?;
     let (user, password) = pair.split_once(':').ok_or_else(|| {

@@ -1,57 +1,135 @@
-[submodule "xmip-core-identify-api-key"]
+[submodule "xmip-core-identity-abac"]
+	path = abac
+	url = https://github.com/xmip-io/xmip-core-identity-abac.git
+[submodule "xmip-core-identity-acl"]
+	path = acl
+	url = https://github.com/xmip-io/xmip-core-identity-acl.git
+[submodule "xmip-core-identity-api-key"]
 	path = api-key
-	url = https://github.com/xmip-io/xmip-core-identify-api-key.git
-[submodule "xmip-core-identify-certificate"]
+	url = https://github.com/xmip-io/xmip-core-identity-api-key.git
+[submodule "xmip-core-identity-artifact"]
+	path = artifact
+	url = https://github.com/xmip-io/xmip-core-identity-artifact.git
+[submodule "xmip-core-identity-aws-sigv4"]
+	path = aws-sigv4
+	url = https://github.com/xmip-io/xmip-core-identity-aws-sigv4.git
+[submodule "xmip-core-identity-azure-sas"]
+	path = azure-sas
+	url = https://github.com/xmip-io/xmip-core-identity-azure-sas.git
+[submodule "xmip-core-identity-azure-shared-key"]
+	path = azure-shared-key
+	url = https://github.com/xmip-io/xmip-core-identity-azure-shared-key.git
+[submodule "xmip-core-identity-basic"]
+	path = basic
+	url = https://github.com/xmip-io/xmip-core-identity-basic.git
+[submodule "xmip-core-identity-bearer"]
+	path = bearer
+	url = https://github.com/xmip-io/xmip-core-identity-bearer.git
+[submodule "xmip-core-identity-caching-sha2-password"]
+	path = caching-sha2-password
+	url = https://github.com/xmip-io/xmip-core-identity-caching-sha2-password.git
+[submodule "xmip-core-identity-cedar"]
+	path = cedar
+	url = https://github.com/xmip-io/xmip-core-identity-cedar.git
+[submodule "xmip-core-identity-certificate"]
 	path = certificate
-	url = https://github.com/xmip-io/xmip-core-identify-certificate.git
-[submodule "xmip-core-identify-contract"]
+	url = https://github.com/xmip-io/xmip-core-identity-certificate.git
+[submodule "xmip-core-identity-claim"]
+	path = claim
+	url = https://github.com/xmip-io/xmip-core-identity-claim.git
+[submodule "xmip-core-identity-contract"]
 	path = contract
-	url = https://github.com/xmip-io/xmip-core-identify-contract.git
-[submodule "xmip-core-identify-cookie"]
+	url = https://github.com/xmip-io/xmip-core-identity-contract.git
+[submodule "xmip-core-identity-cookie"]
 	path = cookie
-	url = https://github.com/xmip-io/xmip-core-identify-cookie.git
-[submodule "xmip-core-identify-dns"]
+	url = https://github.com/xmip-io/xmip-core-identity-cookie.git
+[submodule "xmip-core-identity-digest"]
+	path = digest
+	url = https://github.com/xmip-io/xmip-core-identity-digest.git
+[submodule "xmip-core-identity-dns"]
 	path = dns
-	url = https://github.com/xmip-io/xmip-core-identify-dns.git
-[submodule "xmip-core-identify-endpoint"]
+	url = https://github.com/xmip-io/xmip-core-identity-dns.git
+[submodule "xmip-core-identity-endpoint"]
 	path = endpoint
-	url = https://github.com/xmip-io/xmip-core-identify-endpoint.git
-[submodule "xmip-core-identify-header"]
+	url = https://github.com/xmip-io/xmip-core-identity-endpoint.git
+[submodule "xmip-core-identity-header"]
 	path = header
-	url = https://github.com/xmip-io/xmip-core-identify-header.git
-[submodule "xmip-core-identify-ip"]
+	url = https://github.com/xmip-io/xmip-core-identity-header.git
+[submodule "xmip-core-identity-ip"]
 	path = ip
-	url = https://github.com/xmip-io/xmip-core-identify-ip.git
-[submodule "xmip-core-identify-jwt"]
+	url = https://github.com/xmip-io/xmip-core-identity-ip.git
+[submodule "xmip-core-identity-jwt"]
 	path = jwt
-	url = https://github.com/xmip-io/xmip-core-identify-jwt.git
-[submodule "xmip-core-identify-kerberos"]
+	url = https://github.com/xmip-io/xmip-core-identity-jwt.git
+[submodule "xmip-core-identity-kerberos"]
 	path = kerberos
-	url = https://github.com/xmip-io/xmip-core-identify-kerberos.git
-[submodule "xmip-core-identify-mac"]
+	url = https://github.com/xmip-io/xmip-core-identity-kerberos.git
+[submodule "xmip-core-identity-ldap"]
+	path = ldap
+	url = https://github.com/xmip-io/xmip-core-identity-ldap.git
+[submodule "xmip-core-identity-location"]
+	path = location
+	url = https://github.com/xmip-io/xmip-core-identity-location.git
+[submodule "xmip-core-identity-mac"]
 	path = mac
-	url = https://github.com/xmip-io/xmip-core-identify-mac.git
-[submodule "xmip-core-identify-message"]
-	path = message
-	url = https://github.com/xmip-io/xmip-core-identify-message.git
-[submodule "xmip-core-identify-ntlm"]
+	url = https://github.com/xmip-io/xmip-core-identity-mac.git
+[submodule "xmip-core-identity-mutual-tls"]
+	path = mutual-tls
+	url = https://github.com/xmip-io/xmip-core-identity-mutual-tls.git
+[submodule "xmip-core-identity-mysql-native-password"]
+	path = mysql-native-password
+	url = https://github.com/xmip-io/xmip-core-identity-mysql-native-password.git
+[submodule "xmip-core-identity-ntlm"]
 	path = ntlm
-	url = https://github.com/xmip-io/xmip-core-identify-ntlm.git
-[submodule "xmip-core-identify-oidc"]
+	url = https://github.com/xmip-io/xmip-core-identity-ntlm.git
+[submodule "xmip-core-identity-oauth2"]
+	path = oauth2
+	url = https://github.com/xmip-io/xmip-core-identity-oauth2.git
+[submodule "xmip-core-identity-oidc"]
 	path = oidc
-	url = https://github.com/xmip-io/xmip-core-identify-oidc.git
-[submodule "xmip-core-identify-party"]
+	url = https://github.com/xmip-io/xmip-core-identity-oidc.git
+[submodule "xmip-core-identity-opa"]
+	path = opa
+	url = https://github.com/xmip-io/xmip-core-identity-opa.git
+[submodule "xmip-core-identity-pam"]
+	path = pam
+	url = https://github.com/xmip-io/xmip-core-identity-pam.git
+[submodule "xmip-core-identity-party"]
 	path = party
-	url = https://github.com/xmip-io/xmip-core-identify-party.git
-[submodule "xmip-core-identify-saml"]
+	url = https://github.com/xmip-io/xmip-core-identity-party.git
+[submodule "xmip-core-identity-password"]
+	path = password
+	url = https://github.com/xmip-io/xmip-core-identity-password.git
+[submodule "xmip-core-identity-policy"]
+	path = policy
+	url = https://github.com/xmip-io/xmip-core-identity-policy.git
+[submodule "xmip-core-identity-rbac"]
+	path = rbac
+	url = https://github.com/xmip-io/xmip-core-identity-rbac.git
+[submodule "xmip-core-identity-role"]
+	path = role
+	url = https://github.com/xmip-io/xmip-core-identity-role.git
+[submodule "xmip-core-identity-saml"]
 	path = saml
-	url = https://github.com/xmip-io/xmip-core-identify-saml.git
-[submodule "xmip-core-identify-ssh-key"]
+	url = https://github.com/xmip-io/xmip-core-identity-saml.git
+[submodule "xmip-core-identity-scope"]
+	path = scope
+	url = https://github.com/xmip-io/xmip-core-identity-scope.git
+[submodule "xmip-core-identity-scram"]
+	path = scram
+	url = https://github.com/xmip-io/xmip-core-identity-scram.git
+[submodule "xmip-core-identity-ssh-key"]
 	path = ssh-key
-	url = https://github.com/xmip-io/xmip-core-identify-ssh-key.git
-[submodule "xmip-core-identify-transport"]
+	url = https://github.com/xmip-io/xmip-core-identity-ssh-key.git
+[submodule "xmip-core-identity-stream"]
+	path = stream
+	url = https://github.com/xmip-io/xmip-core-identity-stream.git
+[submodule "xmip-core-identity-transport"]
 	path = transport
-	url = https://github.com/xmip-io/xmip-core-identify-transport.git
-[submodule "xmip-core-identify-username"]
+	url = https://github.com/xmip-io/xmip-core-identity-transport.git
+[submodule "xmip-core-identity-username"]
 	path = username
-	url = https://github.com/xmip-io/xmip-core-identify-username.git
+	url = https://github.com/xmip-io/xmip-core-identity-username.git
+[submodule "xmip-core-identity-windows"]
+	path = windows
+	url = https://github.com/xmip-io/xmip-core-identity-windows.git

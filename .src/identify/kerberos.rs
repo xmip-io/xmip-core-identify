@@ -21,8 +21,8 @@
 //! `NegTokenResp`, whose `mechToken` or `responseToken` is the same again).
 //!
 //! Here because both gates read the same token and neither may copy the
-//! other (ADR-0044): `identify/kerberos` presents the service the ticket is
-//! for, and `authenticate/kerberos` opens the cipher with the node's keytab.
+//! other (ADR-0044): `identity_kerberos::identify` presents the service the ticket is
+//! for, and `identity_kerberos::authenticate` opens the cipher with the node's keytab.
 //! Until 2026-09-24 each unwrapped `Negotiate` and read the AP-REQ itself.
 //! The X.690 is the estate's one reader, `xmip-core-library-asn1`; what is
 //! here is Kerberos's vocabulary: every field of a Kerberos `SEQUENCE` is
@@ -37,7 +37,7 @@ use asn1::{
 };
 use codec::civil::CivilTime;
 
-use crate::IdentifyError;
+use crate::identify::IdentifyError;
 
 /// 1.3.6.1.5.5.2, SPNEGO.
 pub const SPNEGO: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x02];
@@ -314,7 +314,7 @@ pub fn time(element: &Element<'_>) -> Option<i64> {
 
 /// A principal as Kerberos writes one: its components joined by `/`, then
 /// `@` and the realm. Not the canonical form of ADR-0054, which
-/// [`crate::ServicePrincipalName`] and [`crate::UserPrincipalName`] write.
+/// [`crate::identify::ServicePrincipalName`] and [`crate::identify::UserPrincipalName`] write.
 #[must_use]
 pub fn written(components: &[String], realm: &str) -> String {
     let mut written = components.join("/");

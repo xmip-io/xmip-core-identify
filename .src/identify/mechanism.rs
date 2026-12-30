@@ -6,7 +6,7 @@
 //! broker delivered as, and a TLS client certificate's handshake.
 //!
 //! A mechanism one module implements is declared by that module, as
-//! `xmip-core-identify-ip`'s `ip` is; one each authenticate module answers
+//! `xmip-core-identity-ip`'s `ip` is; one each authenticate module answers
 //! for alone, by it, as `basic`. Every name is the last segment of the
 //! repository that implements it, so a configuration's word and the module
 //! cannot drift apart.
@@ -166,7 +166,7 @@ mod tests {
         assert!(
             declared
                 .iter()
-                .all(|mechanism| mechanism.module() == "xmip-core-identify")
+                .all(|mechanism| mechanism.module() == "xmip-core-identity")
         );
     }
 }

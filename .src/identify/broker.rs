@@ -17,9 +17,9 @@
 use context::property::{BROKER, BROKER_SENDERS, BROKER_VERIFIED};
 use xcore::Mechanism;
 
-use crate::evidence::BROKER_CONNECTION;
-use crate::mechanism;
-use crate::{IdentifyError, Presented, StreamArrival, TransportIdentifier};
+use crate::identify::evidence::BROKER_CONNECTION;
+use crate::identify::mechanism;
+use crate::identify::{IdentifyError, Presented, StreamArrival, TransportIdentifier};
 
 /// The `broker` identifier.
 #[derive(Clone, Copy, Debug, Default)]

@@ -5,7 +5,7 @@
 //! A name read on one side and written on the other is one name, declared
 //! once. Until 2026-09-24 most were declared twice — the identify technology
 //! wrote `jwt.token` under one constant and the authenticate technology read
-//! it under another, and `authorize/scope` read `scope` under a third — held
+//! it under another, and `identity/scope` read `scope` under a third — held
 //! equal by nothing. A technology that neither shares nor hands on a name
 //! keeps it: a name is here because more than one crate says it.
 //!
@@ -28,7 +28,7 @@ pub const PRINCIPAL_USER: &str = "principal.user";
 pub const PRINCIPAL_SERVICE: &str = "principal.service";
 /// A token's scopes, learned by the second gate: the space-separated list as
 /// the token or its authorization server stated it (RFC 6749 section 3.3).
-/// `authorize/scope` reads it.
+/// `identity/scope` reads it.
 pub const SCOPE: &str = "scope";
 /// Where an API key was found: `header:<name>` or `query:<name>`.
 pub const API_KEY_SOURCE: &str = "api-key.source";
@@ -80,7 +80,7 @@ pub const MUTUAL_TLS_HANDSHAKE: &str = "mutual-tls.handshake";
 /// delivered a message (`context::property::BROKER_VERIFIED`).
 pub const BROKER_CONNECTION: &str = "broker.connection";
 /// The node's word that the operating system named the account a local
-/// endpoint's peer runs as (`authenticate::PeerCredentials`).
+/// endpoint's peer runs as (`crate::authenticate::PeerCredentials`).
 pub const PEER_CREDENTIALS_SYSTEM: &str = "peer-credentials.system";
 /// The signature an SSH peer made with its key.
 pub const SSH_KEY_SIGNATURE: &str = "ssh-key.signature";

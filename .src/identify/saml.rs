@@ -11,7 +11,7 @@
 
 use std::borrow::Cow;
 
-use crate::{IdentifyError, UserPrincipalName};
+use crate::identify::{IdentifyError, UserPrincipalName};
 
 /// The `Name` of the attribute an identity provider carries a user principal
 /// name under.
@@ -38,7 +38,7 @@ pub fn decode(text: &str) -> Result<Vec<u8>, IdentifyError> {
     } else {
         Cow::Borrowed(text)
     };
-    crate::decode_proof(&compact, "SAML message")
+    crate::identify::decode_proof(&compact, "SAML message")
 }
 
 /// Whether an attribute of this `Name` carries a user principal name: the

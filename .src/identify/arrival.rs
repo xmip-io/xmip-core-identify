@@ -1,6 +1,6 @@
 //! A Stream arriving, as the transport gates see it: before a Message exists.
 
-use crate::Names;
+use crate::identify::Names;
 use context::property::HTTP_URI;
 use std::fmt;
 use xcore::Arriving;
@@ -14,10 +14,10 @@ use xcore::Arriving;
 /// identifier cannot parse what an unauthorized sender sent
 /// (`runtime-model.md` section 5), and the type holds that. A mechanism that
 /// needs the content is a message mechanism
-/// ([`StreamIdentifier`](crate::StreamIdentifier)).
+/// ([`StreamIdentifier`](crate::identify::StreamIdentifier)).
 ///
 /// Deliberately untyped beyond that. Each transport has its own vocabulary and
-/// each [`TransportIdentifier`](crate::TransportIdentifier) knows which names
+/// each [`TransportIdentifier`](crate::identify::TransportIdentifier) knows which names
 /// its mechanism cares about; enumerating them centrally would mean every new
 /// transport editing this crate.
 pub struct StreamArrival<'a> {

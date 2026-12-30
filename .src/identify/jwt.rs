@@ -5,12 +5,12 @@
 //! with every member named once — is `xmip-core-library-jose`'s
 //! (`jose::jwt::Token`), which the second gate checks the signature of too.
 //! Reading the claims is this gate's work and checking the signature the
-//! next one's (ADR-0050); `xmip-core-identify-jwt` and `-oidc` both call
+//! next one's (ADR-0050); `xmip-core-identity-jwt` and `-oidc` both call
 //! what is here, so neither depends on the other (ADR-0044).
 
 use jose::jwt::Token;
 
-use crate::{PrincipalName, ServicePrincipalName, UserPrincipalName};
+use crate::identify::{PrincipalName, ServicePrincipalName, UserPrincipalName};
 
 /// The compact token a property carries: after `scheme` where one is named
 /// (`Bearer`, compared without regard to case), the whole value where none
@@ -20,7 +20,7 @@ use crate::{PrincipalName, ServicePrincipalName, UserPrincipalName};
 #[must_use]
 pub fn carried<'a>(raw: &'a str, scheme: Option<&str>) -> Option<&'a str> {
     let token = match scheme {
-        Some(scheme) => crate::authorization::under(raw, scheme)?,
+        Some(scheme) => crate::identify::authorization::under(raw, scheme)?,
         None => raw.trim(),
     };
     jose::jws::is_compact(token).then_some(token)

@@ -23,7 +23,7 @@
 
 use std::fmt;
 
-use crate::evidence;
+use crate::identify::evidence;
 
 /// A user principal name: a user within a domain.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

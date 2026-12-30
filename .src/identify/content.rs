@@ -2,7 +2,7 @@
 //! content that could not be read is an error, never content that names
 //! nothing.
 
-use crate::IdentifyError;
+use crate::identify::IdentifyError;
 
 /// Content that could not be read, in what a technology reads: never taken
 /// for content that names nothing.

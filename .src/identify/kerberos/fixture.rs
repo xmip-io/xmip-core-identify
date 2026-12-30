@@ -3,7 +3,7 @@
 //! copied twice drifts. They build bytes and verify nothing.
 //!
 //! Its own file since 2026-12-06, when `kerberos.rs` reached the estate's
-//! size gate; its path, `identify::kerberos::fixture`, is unchanged.
+//! size gate; its path, `crate::identify::kerberos::fixture`, is unchanged.
 
 use asn1::{GENERAL_STRING, INTEGER, OBJECT_IDENTIFIER, OCTET_STRING, SEQUENCE};
 use asn1::{application, context, tlv};
