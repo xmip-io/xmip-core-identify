@@ -288,8 +288,9 @@ passed or inferred, names no account, or the word is missing or another.
 ### The clock, the window and what was presented before
 
 `identity::authenticate::clock` is the one time every verifier reads and the one
-window it holds what was presented to: `[not_before, not_on_or_after)`, as
-RFC 7519 and SAML Core say, widened by a leeway at both ends. The time is
+window it holds what was presented to: from `not_before` until just before
+`not_on_or_after`, as RFC 7519 and SAML Core say, widened by a leeway at both
+ends. The time is
 the estate's one clock, `xcore::SystemClock`, read in the seconds the
 window counts.
 

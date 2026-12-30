@@ -62,6 +62,15 @@ impl<'a> StreamArrival<'a> {
         self.arriving
     }
 
+    /// The property `name` of a Stream pushed here; `None` of one Xmip
+    /// fetched, whose token or key in play was Xmip's own.
+    #[must_use]
+    pub fn pushed(&self, name: &str) -> Option<&str> {
+        (self.arriving == Arriving::Pushed)
+            .then(|| self.property(name))
+            .flatten()
+    }
+
     /// Where it came from. The identity of a drop folder is its path, so this
     /// is a claim on its own for the `circumstance` mechanism. Whole, an API
     /// key in its query included: what a record keeps of it is

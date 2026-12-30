@@ -125,12 +125,9 @@ impl ServicePrincipalName {
         let class = parts.next()?.trim();
         let host = parts.next()?.trim();
         let instance = parts.next().map(str::trim).filter(|part| !part.is_empty());
-        let (host, port) = match host.rsplit_once(':') {
-            Some((host, port)) => (host, Some(port.parse::<u16>().ok()?)),
-            None => (host, None),
-        };
+        let (host, port) = net::authority::parse(host).ok()?;
 
-        if class.is_empty() || host.is_empty() {
+        if class.is_empty() {
             return None;
         }
 

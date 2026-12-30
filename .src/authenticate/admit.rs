@@ -167,6 +167,34 @@ pub trait Claiming: Send {
     }
 }
 
+/// What reads the one response of a client whose mechanism says all it has in
+/// it, handed the user the protocol named before, into the claim it makes.
+pub type Reading = fn(named: Option<&str>, response: &[u8]) -> Result<Claim, AuthenticateError>;
+
+/// The exchange of a mechanism whose client says all it has in one response.
+struct InOne {
+    named: Option<String>,
+    reading: Reading,
+}
+
+impl Claiming for InOne {
+    fn step(&mut self, response: &[u8]) -> Result<Claim, AuthenticateError> {
+        (self.reading)(self.named.as_deref(), response)
+    }
+}
+
+impl Opening<'_> {
+    /// The exchange of a mechanism whose client says all it has in one
+    /// response, which `reading` reads.
+    #[must_use]
+    pub fn in_one(&self, reading: Reading) -> Box<dyn Claiming> {
+        Box::new(InOne {
+            named: self.user.map(str::to_string),
+            reading,
+        })
+    }
+}
+
 /// What a client's response comes to in the mechanism's module.
 #[derive(Clone, PartialEq, Eq)]
 #[non_exhaustive]
