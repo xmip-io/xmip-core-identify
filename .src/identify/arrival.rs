@@ -14,7 +14,7 @@ use xcore::Arriving;
 /// identifier cannot parse what an unauthorized sender sent
 /// (`runtime-model.md` section 5), and the type holds that. A mechanism that
 /// needs the content is a message mechanism
-/// ([`StreamIdentifier`](crate::identify::StreamIdentifier)).
+/// ([`XmipStreamIdentifier`](crate::identify::XmipStreamIdentifier)).
 ///
 /// Deliberately untyped beyond that. Each transport has its own vocabulary and
 /// each [`TransportIdentifier`](crate::identify::TransportIdentifier) knows which names

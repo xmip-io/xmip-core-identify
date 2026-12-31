@@ -44,7 +44,7 @@
 //!     -> Transport authentication
 //!     -> Transport authorization
 //!     -> The Xmip Stream, in the Ledger
-//!     -> Optional identification by the content   <- StreamIdentifier, given it
+//!     -> Optional identification by the content   <- XmipStreamIdentifier, given it
 //!     -> Optional authentication
 //!     -> Optional authorization
 //!     -> Message creation
@@ -78,7 +78,7 @@ pub use principal::{PrincipalName, ServicePrincipalName, UserPrincipalName};
 
 use context::property::TLS_HANDSHAKE_VERIFIED;
 use std::fmt;
-use stream::Stream;
+use stream::XmipStream;
 use xcore::{Established, Layer, Mechanism};
 use zeroize::Zeroizing;
 
@@ -311,13 +311,13 @@ pub trait TransportIdentifier: Send + Sync {
 ///
 /// `xmip-core-identity-stream`, `-contract`, and the envelope readers behind
 /// X12, EDIFACT and HL7.
-pub trait StreamIdentifier: Send + Sync {
+pub trait XmipStreamIdentifier: Send + Sync {
     fn mechanism(&self) -> Mechanism;
 
     /// # Errors
     ///
     /// As [`TransportIdentifier::identify`].
-    fn identify(&self, stream: &Stream) -> Result<Option<Presented>, IdentifyError>;
+    fn identify(&self, stream: &XmipStream) -> Result<Option<Presented>, IdentifyError>;
 }
 
 /// Read every claim the connection carries. Runs before Message creation.
@@ -349,8 +349,8 @@ pub fn identify_transport(
 ///
 /// As [`identify_transport`].
 pub fn identify_stream(
-    identifiers: &[&dyn StreamIdentifier],
-    stream: &Stream,
+    identifiers: &[&dyn XmipStreamIdentifier],
+    stream: &XmipStream,
 ) -> Result<Vec<Presented>, IdentifyError> {
     identifiers
         .iter()
@@ -362,7 +362,7 @@ pub fn identify_stream(
 mod tests {
     use super::*;
     use xcore::mechanism::stand_in;
-    use xcore::{Arriving, StreamId};
+    use xcore::{Arriving, XmipStreamId};
 
     use crate::identify::mechanism;
 
@@ -390,12 +390,12 @@ mod tests {
     /// Reads the head of the Message and calls it an ISA06.
     struct FromEnvelope;
 
-    impl StreamIdentifier for FromEnvelope {
+    impl XmipStreamIdentifier for FromEnvelope {
         fn mechanism(&self) -> Mechanism {
             stand_in::edi_x12_interchange()
         }
 
-        fn identify(&self, stream: &Stream) -> Result<Option<Presented>, IdentifyError> {
+        fn identify(&self, stream: &XmipStream) -> Result<Option<Presented>, IdentifyError> {
             let bytes = stream.load()?;
             let text = core::str::from_utf8(bytes).map_err(|refused| {
                 IdentifyError::new(format!("the interchange envelope is not text: {refused}"))
@@ -438,8 +438,8 @@ mod tests {
         }
     }
 
-    fn stream(bytes: &'static [u8]) -> Stream {
-        Stream::new(StreamId::new(1), bytes.to_vec(), None)
+    fn stream(bytes: &'static [u8]) -> XmipStream {
+        XmipStream::new(XmipStreamId::new(1), bytes.to_vec(), None)
     }
 
     #[test]
@@ -555,7 +555,7 @@ mod tests {
         // the content's a Xmip Stream, so no transport identifier can read
         // content, and neither is handed a Xmip Message.
         let envelope = FromEnvelope;
-        let identifiers: [&dyn StreamIdentifier; 1] = [&envelope];
+        let identifiers: [&dyn XmipStreamIdentifier; 1] = [&envelope];
 
         let claims = identify_stream(&identifiers, &stream(b"ISA*PARTYX"))
             .expect("the envelope should be read");

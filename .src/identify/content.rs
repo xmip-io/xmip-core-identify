@@ -18,7 +18,7 @@ impl From<stream::Unread> for IdentifyError {
 ///
 /// # Errors
 /// The content could not be read.
-pub fn text(stream: &stream::Stream) -> Result<Option<&str>, IdentifyError> {
+pub fn text(stream: &stream::XmipStream) -> Result<Option<&str>, IdentifyError> {
     match stream.text() {
         Ok(text) => Ok(Some(text)),
         Err(stream::TextError::NotUtf8(_) | stream::TextError::NotEncoded(_)) => Ok(None),
