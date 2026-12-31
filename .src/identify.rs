@@ -78,7 +78,7 @@ pub use principal::{PrincipalName, ServicePrincipalName, UserPrincipalName};
 
 use context::property::TLS_HANDSHAKE_VERIFIED;
 use std::fmt;
-use stream::XmipStream;
+use stream::BaseStream;
 use xcore::{Established, Layer, Mechanism};
 use zeroize::Zeroizing;
 
@@ -317,7 +317,7 @@ pub trait XmipStreamIdentifier: Send + Sync {
     /// # Errors
     ///
     /// As [`TransportIdentifier::identify`].
-    fn identify(&self, stream: &XmipStream) -> Result<Option<Presented>, IdentifyError>;
+    fn identify(&self, stream: &BaseStream) -> Result<Option<Presented>, IdentifyError>;
 }
 
 /// Read every claim the connection carries. Runs before Message creation.
@@ -350,7 +350,7 @@ pub fn identify_transport(
 /// As [`identify_transport`].
 pub fn identify_stream(
     identifiers: &[&dyn XmipStreamIdentifier],
-    stream: &XmipStream,
+    stream: &BaseStream,
 ) -> Result<Vec<Presented>, IdentifyError> {
     identifiers
         .iter()
@@ -361,6 +361,7 @@ pub fn identify_stream(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use stream::XmipStream;
     use xcore::mechanism::stand_in;
     use xcore::{Arriving, XmipStreamId};
 
@@ -395,7 +396,7 @@ mod tests {
             stand_in::edi_x12_interchange()
         }
 
-        fn identify(&self, stream: &XmipStream) -> Result<Option<Presented>, IdentifyError> {
+        fn identify(&self, stream: &BaseStream) -> Result<Option<Presented>, IdentifyError> {
             let bytes = stream.load()?;
             let text = core::str::from_utf8(bytes).map_err(|refused| {
                 IdentifyError::new(format!("the interchange envelope is not text: {refused}"))
