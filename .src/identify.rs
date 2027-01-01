@@ -125,9 +125,9 @@ impl fmt::Debug for Presented {
 
 /// The names of name-value pairs and never their values, shown in place:
 /// how a Debug shows pairs a secret may be among.
-pub(crate) struct Names<'a, V>(pub(crate) &'a [(String, V)]);
+pub(crate) struct Names<'a, N, V>(pub(crate) &'a [(N, V)]);
 
-impl<V> fmt::Debug for Names<'_, V> {
+impl<N: fmt::Debug, V> fmt::Debug for Names<'_, N, V> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_list()
             .entries(self.0.iter().map(|(name, _)| name))

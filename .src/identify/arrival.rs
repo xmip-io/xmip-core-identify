@@ -3,7 +3,7 @@
 use crate::identify::Names;
 use context::property::HTTP_URI;
 use std::fmt;
-use xcore::Arriving;
+use xcore::{Arriving, ScalarValue, Word};
 
 /// A Stream arriving, and everything readable about it before a Message exists.
 ///
@@ -24,6 +24,7 @@ pub struct StreamArrival<'a> {
     arriving: Arriving,
     source_uri: &'a str,
     properties: &'a [(String, String)],
+    headers: &'a [(Word, ScalarValue)],
 }
 
 /// The arrival's kind and the names of its properties, never their values
@@ -34,6 +35,7 @@ impl fmt::Debug for StreamArrival<'_> {
         f.debug_struct("StreamArrival")
             .field("arriving", &self.arriving)
             .field("properties", &Names(self.properties))
+            .field("headers", &Names(self.headers))
             .finish_non_exhaustive()
     }
 }
@@ -49,7 +51,17 @@ impl<'a> StreamArrival<'a> {
             arriving,
             source_uri,
             properties,
+            headers: &[],
         }
+    }
+
+    /// The same arrival, with the headers its protocol delivered, each under
+    /// the name it travels by: read where they lie, after what the transport
+    /// observed. One whose value is no text is no claim, and is not read.
+    #[must_use]
+    pub const fn with_headers(mut self, headers: &'a [(Word, ScalarValue)]) -> Self {
+        self.headers = headers;
+        self
     }
 
     /// Pushed, detected or scheduled.
@@ -128,16 +140,21 @@ impl<'a> StreamArrival<'a> {
 
     #[must_use]
     pub fn property(&self, name: &str) -> Option<&str> {
-        self.properties
-            .iter()
-            .find(|(candidate, _)| candidate == name)
-            .map(|(_, value)| value.as_str())
+        self.properties()
+            .find(|(candidate, _)| *candidate == name)
+            .map(|(_, value)| value)
     }
 
+    /// What the transport observed, then every header whose value is text.
     pub fn properties(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.properties
-            .iter()
+        let observed = self.properties.iter();
+        let headers = self.headers.iter();
+        observed
             .map(|(name, value)| (name.as_str(), value.as_str()))
+            .chain(headers.filter_map(|(name, value)| match value {
+                ScalarValue::Text(text) => Some((&**name, &**text)),
+                _ => None,
+            }))
     }
 }
 
